@@ -152,7 +152,7 @@ export const SupportScreen: React.FC = () => {
           )}
         </div>
 
-        <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16] mt-[2px]">
+        <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16] mt-[2px]">
           Notifications
         </h1>
         <p className="font-sans text-[13px] leading-[18px] text-[#5E6350]">

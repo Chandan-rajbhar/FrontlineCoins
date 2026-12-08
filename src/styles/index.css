@@ -1,3 +1,7 @@
+@import '@fontsource/roboto/400.css';
+@import '@fontsource/roboto/500.css';
+@import '@fontsource/roboto/600.css';
+@import '@fontsource/roboto/700.css';
 @import '@fontsource/oswald/500.css';
 @import '@fontsource/oswald/600.css';
 @import '@fontsource/oswald/700.css';
@@ -5,6 +9,70 @@
 @import '@fontsource/dm-sans/500.css';
 @import '@fontsource/dm-sans/700.css';
 @import './tokens.css';
+
+/* Riona Sans Typography Declarations */
+@font-face {
+  font-family: 'Riona Sans Bold Italic';
+  src: local('Riona Sans Bold Italic'),
+       local('RionaSans-BoldItalic'),
+       local('Riona Sans W01 Bold Italic'),
+       local('Riona Sans W04 Bold Italic'),
+       local('Riona Sans BoldItalic'),
+       url('/fonts/riona-sans-bold-italic.otf') format('opentype'),
+       url('/fonts/riona-sans-medium.otf') format('opentype'),
+       url('/fonts/riona-sans-regular.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Riona Sans Bold Italic';
+  src: local('Riona Sans Bold Italic'),
+       local('RionaSans-BoldItalic'),
+       local('Riona Sans W01 Bold Italic'),
+       local('Riona Sans W04 Bold Italic'),
+       local('Riona Sans BoldItalic'),
+       url('/fonts/riona-sans-medium.otf') format('opentype'),
+       url('/fonts/riona-sans-regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Riona Sans';
+  src: local('Riona Sans Bold Italic'),
+       local('RionaSans-BoldItalic'),
+       local('Riona Sans W01 Bold Italic'),
+       local('Riona Sans W04 Bold Italic'),
+       url('/fonts/riona-sans-medium.otf') format('opentype'),
+       url('/fonts/riona-sans-regular.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Riona Sans';
+  src: local('Riona Sans Regular'),
+       local('RionaSans-Regular'),
+       local('Riona Sans'),
+       url('/fonts/riona-sans-regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Riona Sans';
+  src: local('Riona Sans Medium'),
+       local('RionaSans-Medium'),
+       url('/fonts/riona-sans-medium.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
@@ -18,7 +86,7 @@
     overflow: hidden;
     background-color: #E6E5DA;
     color: #1B1C16;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Roboto', sans-serif;
     overscroll-behavior: none;
     -webkit-font-smoothing: antialiased;
   }

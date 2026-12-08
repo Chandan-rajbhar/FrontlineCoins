@@ -25,7 +25,7 @@ export const AppHeader: React.FC = () => {
 
           {/* Text stack: Frontline Coins / Law enforcement owned */}
           <div className="flex flex-col">
-            <span className="font-display font-semibold text-[17px] leading-[20px] uppercase tracking-[0.04em] text-[#1B1C16] group-hover:text-[#4A5A1E] transition-colors">
+            <span className="font-display font-semibold text-[15px] leading-[18px] uppercase tracking-[0.04em] text-[#1B1C16] group-hover:text-[#4A5A1E] transition-colors">
               Frontline Coins
             </span>
             <span className="font-sans text-[11px] leading-[14px] text-[#5E6350]">

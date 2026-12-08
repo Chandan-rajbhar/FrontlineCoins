@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Segmented } from '../../components/ui/Segmented';
 import { Chip } from '../../components/ui/Chip';
+import { CoinShape, useQuoteStore } from '../../store/useQuoteStore';
 
 // ---------------------------------------------------------------------------
 // DATA OPTIONS
@@ -80,6 +81,81 @@ const diameterOptions: DiameterOption[] = [
   { value: '2.25', size: '2.25 in', caption: 'Large' },
 ];
 
+const customShapeSizeOptions: DiameterOption[] = [
+  { value: '2.50', size: '2.50 in', caption: 'Oversized' },
+  { value: '3.00', size: '3.00 in', caption: 'Display' },
+];
+
+interface ShapeOption {
+  value: CoinShape;
+  label: string;
+  caption: string;
+  extraCost: number;
+}
+
+const shapeOptions: ShapeOption[] = [
+  { value: 'round', label: 'Round', caption: 'Standard', extraCost: 0 },
+  { value: 'shield', label: 'Police Shield', caption: '+$0.50 / pc', extraCost: 0.5 },
+  { value: 'star', label: 'Sheriff Star', caption: '+$0.65 / pc', extraCost: 0.65 },
+  { value: 'dog-tag', label: 'Dog Tag', caption: '+$0.35 / pc', extraCost: 0.35 },
+  { value: 'custom', label: 'Custom Cutout', caption: '+$0.85 / pc', extraCost: 0.85 },
+];
+
+const ShapeOutlineSvg: React.FC<{ shape: CoinShape; className?: string }> = ({
+  shape,
+  className = 'w-[28px] h-[28px]',
+}) => {
+  switch (shape) {
+    case 'round':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <circle cx="16" cy="16" r="12" stroke="currentColor" strokeWidth="2" />
+          <circle cx="16" cy="16" r="8.5" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" />
+        </svg>
+      );
+    case 'shield':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M16 3.5L26.5 7.2V14.8C26.5 21.4 22.1 26.7 16 28.8C9.9 26.7 5.5 21.4 5.5 14.8V7.2L16 3.5Z"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'star':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M16 3.5L19.6 11.1L28 12.2L21.9 18L23.4 26.3L16 22.3L8.6 26.3L10.1 18L4 12.2L12.4 11.1L16 3.5Z"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'dog-tag':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <rect x="9" y="3.5" width="14" height="25" rx="4.5" stroke="currentColor" strokeWidth="2" />
+          <circle cx="16" cy="7.5" r="1.5" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'custom':
+      return (
+        <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+          <path
+            d="M16 3.5L20 6.5L25 5.5L26 10.5L29 14L26.5 18.5L27.5 23.5L22.5 25L19 28.5L14 26.5L9.5 28.5L7.5 24L3.5 21.5L5.5 16.5L3.5 11.5L7.5 8.5L10.5 4.5L16 3.5Z"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+  }
+};
+
 const quantityOptions = [
   { value: 50, label: '50' },
   { value: 100, label: '100' },
@@ -145,9 +221,79 @@ export const QuoteBuilderScreen: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<string>('challenge-coin');
 
   // Step 2 selections
+  const { draft, updateDraft } = useQuoteStore();
+  const [selectedShape, setSelectedShape] = useState<CoinShape>(draft.shape || 'round');
   const [selectedDiameter, setSelectedDiameter] = useState('1.75');
   const [selectedQuantity, setSelectedQuantity] = useState(100);
+  const [quantityInput, setQuantityInput] = useState('100');
   const [selectedFinish, setSelectedFinish] = useState('antique-brass');
+
+  const activeSizeOptions =
+    selectedShape !== 'round'
+      ? [...diameterOptions, ...customShapeSizeOptions]
+      : diameterOptions;
+
+  const handleSelectShape = (shape: CoinShape) => {
+    setSelectedShape(shape);
+    const nextDiameter =
+      shape === 'round' && (selectedDiameter === '2.50' || selectedDiameter === '3.00')
+        ? '1.75'
+        : selectedDiameter;
+    if (nextDiameter !== selectedDiameter) {
+      setSelectedDiameter(nextDiameter);
+    }
+    updateDraft({ shape, size: `${nextDiameter || '1.75'}"` });
+  };
+
+  const handleSelectDiameter = (val: string) => {
+    setSelectedDiameter(val);
+    updateDraft({ size: `${val}"` });
+  };
+
+  const handleManualDiameterChange = (raw: string) => {
+    // Allow digits and at most one decimal point
+    const sanitized = raw.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    setSelectedDiameter(sanitized);
+    const parsed = parseFloat(sanitized);
+    if (!isNaN(parsed) && parsed > 0) {
+      updateDraft({ size: `${sanitized}"` });
+    }
+  };
+
+  const handleManualDiameterBlur = () => {
+    const parsed = parseFloat(selectedDiameter);
+    if (isNaN(parsed) || parsed <= 0) {
+      setSelectedDiameter('1.75');
+      updateDraft({ size: '1.75"' });
+    }
+  };
+
+  const handleSelectQuantityPreset = (qty: number) => {
+    setSelectedQuantity(qty);
+    setQuantityInput(String(qty));
+    updateDraft({ quantity: qty });
+  };
+
+  const handleManualQuantityChange = (raw: string) => {
+    const digitsOnly = raw.replace(/[^0-9]/g, '');
+    setQuantityInput(digitsOnly);
+    const parsed = parseInt(digitsOnly, 10);
+    if (!isNaN(parsed) && parsed > 0) {
+      setSelectedQuantity(parsed);
+      updateDraft({ quantity: parsed });
+    }
+  };
+
+  const handleManualQuantityBlur = () => {
+    const parsed = parseInt(quantityInput, 10);
+    if (isNaN(parsed) || parsed < 1) {
+      setQuantityInput(String(selectedQuantity));
+    } else {
+      setQuantityInput(String(parsed));
+      setSelectedQuantity(parsed);
+      updateDraft({ quantity: parsed });
+    }
+  };
 
   // Step 3 selections
   const [artworkStatus, setArtworkStatus] = useState('upload');
@@ -167,6 +313,7 @@ export const QuoteBuilderScreen: React.FC = () => {
 
   // Dynamic names & calculations
   const currentProduct = productOptions.find((p) => p.id === selectedProduct) || productOptions[0];
+  const currentShape = shapeOptions.find((s) => s.value === selectedShape) || shapeOptions[0];
 
   const stepName =
     step === 1
@@ -179,20 +326,36 @@ export const QuoteBuilderScreen: React.FC = () => {
 
   const progressPercent = (step / 4) * 100;
 
+  const displayDiameter = selectedDiameter.trim() || '1.75';
+  const numericDiameter = parseFloat(displayDiameter) || 1.75;
+  const effectiveQuantity = Math.max(1, selectedQuantity);
+
   // Calculate pricing
   const baseRate =
-    selectedQuantity === 50
+    effectiveQuantity < 50
+      ? 7.5
+      : effectiveQuantity < 100
       ? 6.2
-      : selectedQuantity === 100
+      : effectiveQuantity < 250
       ? 4.85
-      : selectedQuantity === 250
+      : effectiveQuantity < 500
       ? 3.95
       : 3.25;
 
-  const sizeAdd = selectedDiameter === '2.00' ? 0.45 : selectedDiameter === '2.25' ? 0.85 : 0;
+  const sizeAdd =
+    numericDiameter <= 1.75
+      ? 0
+      : numericDiameter <= 2.0
+      ? 0.45
+      : numericDiameter <= 2.25
+      ? 0.85
+      : numericDiameter <= 2.5
+      ? 1.25
+      : 1.75;
+  const shapeAdd = currentShape.extraCost;
   const finishAdd = selectedFinish === 'dual-plated' ? 0.4 : 0;
-  const unitPrice = (baseRate + sizeAdd + finishAdd).toFixed(2);
-  const estimatedTotal = (parseFloat(unitPrice) * selectedQuantity).toFixed(2);
+  const unitPrice = (baseRate + sizeAdd + shapeAdd + finishAdd).toFixed(2);
+  const estimatedTotal = (parseFloat(unitPrice) * effectiveQuantity).toFixed(2);
 
   // Navigation handlers
   const handleNext = () => {
@@ -236,7 +399,7 @@ export const QuoteBuilderScreen: React.FC = () => {
             <span className="font-sans text-[12px] font-semibold tracking-wider text-[#4A5A1E] uppercase">
               Quote Request Submitted
             </span>
-            <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+            <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
               Request Received!
             </h1>
             <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] max-w-[340px] mx-auto">
@@ -249,15 +412,15 @@ export const QuoteBuilderScreen: React.FC = () => {
           <div className="w-full bg-white border border-[#D9DCC8] rounded-[10px] p-[16px] text-left flex flex-col gap-[12px]">
             <div className="flex items-center justify-between border-b border-[#D9DCC8] pb-[10px]">
               <div>
-                <div className="font-display font-semibold text-[16px] text-[#1B1C16] uppercase">
+                <div className="font-display font-semibold text-[15px] text-[#1B1C16] uppercase">
                   {selectedQuantity}x {currentProduct.name}
                 </div>
                 <div className="font-sans text-[12px] text-[#5E6350]">
-                  {selectedDiameter} in · {finishOptions.find((f) => f.value === selectedFinish)?.label}
+                  {currentShape.label} · {displayDiameter} in · {finishOptions.find((f) => f.value === selectedFinish)?.label}
                 </div>
               </div>
               <div className="text-right">
-                <div className="font-display font-bold text-[18px] text-[#4A5A1E]">
+                <div className="font-display font-bold text-[16px] text-[#4A5A1E]">
                   ${estimatedTotal}
                 </div>
                 <div className="font-sans text-[11px] text-[#5E6350]">
@@ -326,7 +489,7 @@ export const QuoteBuilderScreen: React.FC = () => {
         {step === 1 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             <div>
-              <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+              <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
                 Choose Product
               </h1>
               <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
@@ -367,7 +530,7 @@ export const QuoteBuilderScreen: React.FC = () => {
                     </div>
 
                     <div>
-                      <div className="font-display font-semibold text-[16px] leading-[20px] text-[#1B1C16] uppercase">
+                      <div className="font-display font-semibold text-[14px] leading-[18px] text-[#1B1C16] uppercase">
                         {prod.name}
                       </div>
                       <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-1 line-clamp-2">
@@ -395,31 +558,68 @@ export const QuoteBuilderScreen: React.FC = () => {
         {step === 2 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             {/* Title: Dynamic based on product */}
-            <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+            <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
               {currentProduct.id === 'challenge-coin' ? 'Challenge coin' : currentProduct.name}
             </h1>
+
+            {/* SHAPE Section */}
+            <div className="flex flex-col gap-[8px]">
+              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+                Shape
+              </span>
+              <div className="grid grid-cols-3 gap-[8px]">
+                {shapeOptions.map((opt) => {
+                  const isSelected = selectedShape === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleSelectShape(opt.value)}
+                      className={`p-[10px] rounded-[8px] flex flex-col items-center justify-center text-center gap-[5px] transition-all select-none ${
+                        isSelected
+                          ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                          : 'bg-white border border-[#D9DCC8] hover:border-[#4A5A1E]/50'
+                      }`}
+                    >
+                      <ShapeOutlineSvg
+                        shape={opt.value}
+                        className={`w-[28px] h-[28px] ${
+                          isSelected ? 'text-[#4A5A1E]' : 'text-[#5E6350]'
+                        }`}
+                      />
+                      <span className="font-display font-semibold text-[13px] leading-[16px] uppercase text-[#1B1C16]">
+                        {opt.label}
+                      </span>
+                      <span className="font-sans text-[10.5px] leading-[13px] text-[#5E6350]">
+                        {opt.caption}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* DIAMETER Section */}
             <div className="flex flex-col gap-[8px]">
               <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
-                Diameter
+                {selectedShape === 'round' ? 'Diameter' : 'Size / Length'}
               </span>
-              {/* 2x2 grid, 8px gap */}
+              {/* 2-column grid, 8px gap */}
               <div className="grid grid-cols-2 gap-[8px]">
-                {diameterOptions.map((opt) => {
+                {activeSizeOptions.map((opt) => {
                   const isSelected = selectedDiameter === opt.value;
                   return (
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setSelectedDiameter(opt.value)}
+                      onClick={() => handleSelectDiameter(opt.value)}
                       className={`h-[68px] px-[12px] py-[10px] rounded-[8px] flex flex-col justify-center text-left transition-all select-none ${
                         isSelected
                           ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
                           : 'bg-white border border-[#D9DCC8] hover:border-[#4A5A1E]/50'
                       }`}
                     >
-                      <span className="font-display font-semibold text-[22px] leading-[26px] text-[#1B1C16]">
+                      <span className="font-display font-semibold text-[17px] leading-[22px] text-[#1B1C16]">
                         {opt.size}
                       </span>
                       <span className="font-sans text-[12px] leading-[16px] text-[#5E6350]">
@@ -428,6 +628,30 @@ export const QuoteBuilderScreen: React.FC = () => {
                     </button>
                   );
                 })}
+              </div>
+              {/* Manual Size Input */}
+              <div className="flex items-center justify-between gap-[10px] bg-white border border-[#D9DCC8] rounded-[8px] px-[12px] h-[44px] focus-within:border-[#4A5A1E] transition-colors">
+                <label
+                  htmlFor="manual-size-input"
+                  className="font-sans text-[12px] font-medium text-[#5E6350] shrink-0"
+                >
+                  Custom size
+                </label>
+                <div className="flex items-center gap-[6px] flex-1 justify-end">
+                  <input
+                    id="manual-size-input"
+                    type="text"
+                    inputMode="decimal"
+                    value={selectedDiameter}
+                    onChange={(e) => handleManualDiameterChange(e.target.value)}
+                    onBlur={handleManualDiameterBlur}
+                    placeholder="e.g. 1.85"
+                    className="w-[88px] text-right font-sans text-[14px] font-semibold text-[#1B1C16] bg-transparent focus:outline-none"
+                  />
+                  <span className="font-sans text-[12px] font-semibold text-[#5E6350] bg-[#F4F3EA] px-[7px] py-[2px] rounded-[4px] border border-[#D9DCC8]">
+                    in
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -440,8 +664,32 @@ export const QuoteBuilderScreen: React.FC = () => {
               <Segmented
                 options={quantityOptions}
                 value={selectedQuantity}
-                onChange={(val) => setSelectedQuantity(Number(val))}
+                onChange={(val) => handleSelectQuantityPreset(Number(val))}
               />
+              {/* Manual Quantity Input */}
+              <div className="flex items-center justify-between gap-[10px] bg-white border border-[#D9DCC8] rounded-[8px] px-[12px] h-[44px] focus-within:border-[#4A5A1E] transition-colors">
+                <label
+                  htmlFor="manual-quantity-input"
+                  className="font-sans text-[12px] font-medium text-[#5E6350] shrink-0"
+                >
+                  Custom quantity
+                </label>
+                <div className="flex items-center gap-[6px] flex-1 justify-end">
+                  <input
+                    id="manual-quantity-input"
+                    type="text"
+                    inputMode="numeric"
+                    value={quantityInput}
+                    onChange={(e) => handleManualQuantityChange(e.target.value)}
+                    onBlur={handleManualQuantityBlur}
+                    placeholder="e.g. 150"
+                    className="w-[88px] text-right font-sans text-[14px] font-semibold text-[#1B1C16] bg-transparent focus:outline-none"
+                  />
+                  <span className="font-sans text-[12px] font-semibold text-[#5E6350] bg-[#F4F3EA] px-[7px] py-[2px] rounded-[4px] border border-[#D9DCC8]">
+                    pcs
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* FINISH Section */}
@@ -474,7 +722,7 @@ export const QuoteBuilderScreen: React.FC = () => {
         {step === 3 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             <div>
-              <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+              <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
                 Artwork & Details
               </h1>
               <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
@@ -673,7 +921,7 @@ export const QuoteBuilderScreen: React.FC = () => {
         {step === 4 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             <div>
-              <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+              <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
                 Review Quote
               </h1>
               <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
@@ -685,15 +933,15 @@ export const QuoteBuilderScreen: React.FC = () => {
             <div className="bg-white border border-[#D9DCC8] rounded-[10px] p-[14px] flex flex-col gap-[12px]">
               <div className="flex items-center justify-between border-b border-[#D9DCC8] pb-[10px]">
                 <div>
-                  <div className="font-display font-semibold text-[17px] text-[#1B1C16] uppercase">
+                  <div className="font-display font-semibold text-[15px] text-[#1B1C16] uppercase">
                     {selectedQuantity}x {currentProduct.name}
                   </div>
                   <div className="font-sans text-[12px] text-[#5E6350]">
-                    {selectedDiameter} in · {finishOptions.find((f) => f.value === selectedFinish)?.label}
+                    {currentShape.label} · {displayDiameter} in · {finishOptions.find((f) => f.value === selectedFinish)?.label}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="font-display font-bold text-[18px] text-[#4A5A1E]">
+                  <div className="font-display font-bold text-[16px] text-[#4A5A1E]">
                     ${estimatedTotal}
                   </div>
                   <div className="font-sans text-[11px] text-[#5E6350]">
@@ -709,8 +957,12 @@ export const QuoteBuilderScreen: React.FC = () => {
                   <strong className="text-[#1B1C16] font-medium">{currentProduct.name}</strong>
                 </div>
                 <div>
-                  <span className="text-[#5E6350]">Diameter:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{selectedDiameter} in</strong>
+                  <span className="text-[#5E6350]">Shape:</span>{' '}
+                  <strong className="text-[#1B1C16] font-medium">{currentShape.label}</strong>
+                </div>
+                <div>
+                  <span className="text-[#5E6350]">Size:</span>{' '}
+                  <strong className="text-[#1B1C16] font-medium">{displayDiameter} in</strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Quantity:</span>{' '}

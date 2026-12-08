@@ -114,7 +114,7 @@ export const HomeScreen: React.FC = () => {
       {/* 5. Shop by Category: section title with "View all" link; single row with horizontal scrolling */}
       <section className="pt-[24px] px-[12px] flex flex-col gap-[12px]">
         <div className="flex items-baseline justify-between w-full">
-          <h2 className="font-display font-semibold text-[20px] leading-[26px] uppercase tracking-[0.02em] text-[#1B1C16]">
+          <h2 className="font-display font-semibold text-[16px] leading-[21px] uppercase tracking-[0.02em] text-[#1B1C16]">
             Shop by category
           </h2>
           <button
@@ -145,7 +145,7 @@ export const HomeScreen: React.FC = () => {
       {/* 6. Featured Coins: 2 cards in a row and another two in the row below + view button to view all */}
       <section className="pt-[24px] px-[12px] flex flex-col gap-[12px]">
         <div className="flex items-baseline justify-between w-full">
-          <h2 className="font-display font-semibold text-[20px] leading-[26px] uppercase tracking-[0.02em] text-[#1B1C16]">
+          <h2 className="font-display font-semibold text-[16px] leading-[21px] uppercase tracking-[0.02em] text-[#1B1C16]">
             Featured coins
           </h2>
           <button
@@ -187,7 +187,7 @@ export const HomeScreen: React.FC = () => {
 
       {/* 7. Why Frontline: Clean 2x2 individual cards with prominent olive number badges */}
       <section className="pt-[24px] px-[12px] flex flex-col gap-[12px]">
-        <h2 className="font-display font-semibold text-[20px] leading-[26px] uppercase tracking-[0.02em] text-[#1B1C16]">
+        <h2 className="font-display font-semibold text-[16px] leading-[21px] uppercase tracking-[0.02em] text-[#1B1C16]">
           Why Frontline
         </h2>
 
@@ -217,7 +217,7 @@ export const HomeScreen: React.FC = () => {
 
       {/* 8. How It Works: Card-based stepper with circular badges */}
       <section className="pt-[24px] px-[12px] flex flex-col gap-[14px]">
-        <h2 className="font-display font-semibold text-[20px] leading-[26px] uppercase tracking-[0.02em] text-[#1B1C16]">
+        <h2 className="font-display font-semibold text-[16px] leading-[21px] uppercase tracking-[0.02em] text-[#1B1C16]">
           How it works
         </h2>
 
@@ -253,7 +253,7 @@ export const HomeScreen: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-[4px]">
-            <h3 className="font-display font-bold text-[20px] leading-[24px] uppercase tracking-[0.02em] text-[#1B1C16]">
+            <h3 className="font-display font-bold text-[16px] leading-[21px] uppercase tracking-[0.02em] text-[#1B1C16]">
               Fundraising with Coins
             </h3>
             <p className="font-sans text-[13px] leading-[18px] text-[#3A3D2E]">

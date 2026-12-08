@@ -83,7 +83,7 @@ export const ProductDetailScreen: React.FC = () => {
               <ShieldCheck className="w-4 h-4" />
               <span>Law Enforcement Specification Grade</span>
             </div>
-            <h1 className="font-display text-2xl uppercase tracking-wider font-bold text-text-crisp leading-tight">
+            <h1 className="font-display text-[19px] uppercase tracking-wider font-bold text-text-crisp leading-[23px]">
               {product.name}
             </h1>
             <p className="font-sans text-xs text-text-muted mt-1 leading-relaxed">
@@ -186,7 +186,7 @@ export const ProductDetailScreen: React.FC = () => {
                 Estimate ({activeTier.quantity} pcs)
               </span>
               <div className="flex items-baseline gap-1">
-                <span className="font-display text-xl font-bold text-tactical-yellow">
+                <span className="font-display text-[17px] font-bold text-tactical-yellow">
                   ${totalTierPrice}
                 </span>
                 <span className="font-sans text-xs text-text-muted">

@@ -13,7 +13,7 @@ export const OrdersScreen: React.FC = () => {
   return (
     <div className="px-[12px] pt-[16px] pb-[24px] flex flex-col gap-[14px] w-full bg-[#F4F3EA]">
       {/* Title */}
-      <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+      <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
         Orders
       </h1>
 

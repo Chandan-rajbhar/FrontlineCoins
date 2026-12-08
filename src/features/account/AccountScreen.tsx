@@ -82,7 +82,7 @@ export const AccountScreen: React.FC = () => {
   return (
     <div className="px-[12px] pt-[16px] pb-[28px] flex flex-col gap-[16px] w-full bg-[#F4F3EA]">
       {/* Page Title */}
-      <h1 className="font-display font-bold text-[28px] leading-[32px] uppercase tracking-[0.02em] text-[#1B1C16]">
+      <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
         Account
       </h1>
 
@@ -102,7 +102,7 @@ export const AccountScreen: React.FC = () => {
               {user.customerType}
             </span>
           </div>
-          <h2 className="font-display text-[18px] leading-[22px] font-bold text-[#1B1C16] uppercase truncate mt-[3px]">
+          <h2 className="font-display text-[16px] leading-[20px] font-bold text-[#1B1C16] uppercase truncate mt-[3px]">
             {user.name}
           </h2>
           <p className="font-sans text-[12px] leading-[16px] text-[#5E6350] truncate mt-[1px]">

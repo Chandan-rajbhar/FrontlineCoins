@@ -65,7 +65,7 @@ export const DesignApprovalScreen: React.FC = () => {
           <span className="font-display text-[10px] text-tactical-yellow uppercase tracking-widest font-bold">
             Frontline Artwork Desk
           </span>
-          <h1 className="font-display text-xl font-bold uppercase text-text-crisp tracking-wide">
+          <h1 className="font-display text-[18px] leading-[22px] font-bold uppercase text-text-crisp tracking-wide">
             Design Proof Approval
           </h1>
         </div>

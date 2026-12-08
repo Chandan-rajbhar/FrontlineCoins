@@ -37,8 +37,8 @@ export default {
         tertiary: '#4A5A1E',
       },
       fontFamily: {
-        display: ['Oswald', 'sans-serif'],
-        sans: ['DM Sans', 'sans-serif'],
+        display: ['Roboto', 'Oswald', 'sans-serif'],
+        sans: ['Roboto', 'DM Sans', 'sans-serif'],
       },
       borderRadius: {
         sm: '0.125rem',

@@ -33,10 +33,10 @@ export const HeaderCard: React.FC = () => {
       <div className="relative z-10 h-full p-[16px] flex flex-col justify-end">
         <div className="flex flex-col gap-[10px]">
           <div className="flex flex-col">
-            <h1 className="font-display font-bold text-[30px] leading-[34px] uppercase tracking-[0.02em] text-[#1B1C16] max-w-[260px]">
+            <h1 className="font-display font-bold text-[22px] leading-[26px] uppercase tracking-[0.02em] text-[#1B1C16] max-w-[260px]">
               Custom challenge coins
             </h1>
-            <p className="font-sans text-[13.5px] leading-[18px] font-medium text-[#1B1C16] mt-1">
+            <p className="font-sans text-[12.5px] leading-[17px] font-medium text-[#1B1C16] mt-1">
               Free design, no mold fees, and fast production.
             </p>
           </div>
