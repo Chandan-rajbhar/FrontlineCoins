@@ -1,31 +1,51 @@
 const DEFAULT_CLOUDFLARE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const ALLOWED_STATIC_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
-function detectStaticRasterMime(buffer) {
-  if (!buffer || buffer.length < 12) return null;
+function readAscii(bytes, start, end) {
+  let out = '';
+  for (let i = start; i < end && i < bytes.length; i += 1) {
+    out += String.fromCharCode(bytes[i]);
+  }
+  return out;
+}
+
+function base64ToUint8Array(base64) {
+  if (typeof Buffer !== 'undefined') {
+    return new Uint8Array(Buffer.from(base64, 'base64'));
+  }
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function uint8ArrayToBase64(bytes) {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function detectStaticRasterMime(bytes) {
+  if (!bytes || bytes.length < 12) return null;
   // PNG: 89 50 4E 47
-  if (
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47
-  ) {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
     return 'image/png';
   }
   // JPEG: FF D8 FF
-  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return 'image/jpeg';
   }
   // WebP: RIFF....WEBP (reject animated WebP VP8X animation bit)
-  if (
-    buffer.toString('ascii', 0, 4) === 'RIFF' &&
-    buffer.toString('ascii', 8, 12) === 'WEBP'
-  ) {
-    if (
-      buffer.toString('ascii', 12, 16) === 'VP8X' &&
-      buffer.length > 20 &&
-      (buffer[20] & 0x02) !== 0
-    ) {
+  if (readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 12) === 'WEBP') {
+    if (readAscii(bytes, 12, 16) === 'VP8X' && bytes.length > 20 && (bytes[20] & 0x02) !== 0) {
       return null;
     }
     return 'image/webp';
@@ -164,7 +184,7 @@ export async function generateCoinWithCloudflare(specs, env = process.env) {
   });
 
   const contentType = (response.headers.get('content-type') || '').toLowerCase();
-  let buffer = null;
+  let bytes = null;
 
   if (contentType.includes('application/json')) {
     const payload = await response.json().catch(() => ({}));
@@ -182,7 +202,7 @@ export async function generateCoinWithCloudflare(specs, env = process.env) {
 
     const base64Image = payload?.result?.image;
     if (typeof base64Image === 'string' && base64Image.trim()) {
-      buffer = Buffer.from(base64Image.trim(), 'base64');
+      bytes = base64ToUint8Array(base64Image.trim());
     }
   } else {
     if (!response.ok) {
@@ -192,10 +212,10 @@ export async function generateCoinWithCloudflare(specs, env = process.env) {
       err.generatedPrompt = prompt;
       throw err;
     }
-    buffer = Buffer.from(await response.arrayBuffer());
+    bytes = new Uint8Array(await response.arrayBuffer());
   }
 
-  const detectedMime = detectStaticRasterMime(buffer);
+  const detectedMime = detectStaticRasterMime(bytes);
   if (!detectedMime || !ALLOWED_STATIC_IMAGE_MIMES.has(detectedMime)) {
     const err = new Error(
       'Cloudflare Workers AI returned an unsupported or non-static asset format (only static PNG, JPEG, or WebP images are permitted).'
@@ -206,7 +226,7 @@ export async function generateCoinWithCloudflare(specs, env = process.env) {
   }
 
   return {
-    imageUrl: `data:${detectedMime};base64,${buffer.toString('base64')}`,
+    imageUrl: `data:${detectedMime};base64,${uint8ArrayToBase64(bytes)}`,
     mimeType: detectedMime,
     prompt,
     model,
@@ -233,17 +253,108 @@ function readJsonBody(req) {
   });
 }
 
+function buildCorsHeaders(env = {}) {
+  const allowedOrigin = String(env.ALLOWED_ORIGIN || '*').trim() || '*';
+  return {
+    'Access-Control-Allow-Origin': allowedOrigin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  };
+}
+
+/**
+ * Runtime-agnostic Web Fetch handler for POST /api/generate-coin
+ * Works in Cloudflare Workers/Pages Functions, Netlify Functions v2, Vercel, or Node adapters.
+ */
+export async function handleCoinGenerationWebRequest(request, env = {}) {
+  const corsHeaders = buildCorsHeaders(env);
+  const method = String(request.method || 'GET').toUpperCase();
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+
+  if (method !== 'POST') {
+    return new Response(
+      JSON.stringify({
+        error: `Method ${method} not allowed on /api/generate-coin. Use POST.`,
+      }),
+      {
+        status: 405,
+        headers: {
+          ...corsHeaders,
+          Allow: 'POST, OPTIONS',
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
+
+  try {
+    const specs = await request.json().catch(() => {
+      const parseErr = new Error('Invalid JSON request body.');
+      parseErr.statusCode = 400;
+      throw parseErr;
+    });
+    const result = await generateCoinWithCloudflare(specs || {}, env);
+    return new Response(JSON.stringify(result), {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch (err) {
+    const statusCode =
+      err && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number'
+        ? err.statusCode
+        : 500;
+    const message =
+      err instanceof Error ? err.message : 'Failed to generate coin image with Cloudflare AI.';
+    const prompt =
+      err && typeof err === 'object' && 'generatedPrompt' in err && typeof err.generatedPrompt === 'string'
+        ? err.generatedPrompt
+        : undefined;
+    return new Response(JSON.stringify({ error: message, prompt }), {
+      status: statusCode,
+      headers: {
+        ...corsHeaders,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+}
+
 export function createCloudflareCoinMiddleware(env = process.env) {
+  const corsHeaders = buildCorsHeaders(env);
+
   return async (req, res, next) => {
     const urlPath = (req.url || '').split('?')[0];
     if (urlPath !== '/api/generate-coin') {
       return next();
     }
 
+    for (const [key, value] of Object.entries(corsHeaders)) {
+      res.setHeader(key, value);
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
     if (req.method !== 'POST') {
       res.statusCode = 405;
+      res.setHeader('Allow', 'POST, OPTIONS');
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ error: 'Method not allowed. Use POST.' }));
+      res.end(
+        JSON.stringify({
+          error: `Method ${req.method || 'GET'} not allowed on /api/generate-coin. Use POST.`,
+        })
+      );
       return;
     }
 
@@ -252,6 +363,7 @@ export function createCloudflareCoinMiddleware(env = process.env) {
       const result = await generateCoinWithCloudflare(specs, env);
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
       res.end(JSON.stringify(result));
     } catch (err) {
       const statusCode =
@@ -266,6 +378,7 @@ export function createCloudflareCoinMiddleware(env = process.env) {
           : undefined;
       res.statusCode = statusCode;
       res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
       res.end(JSON.stringify({ error: message, prompt }));
     }
   };

@@ -226,6 +226,18 @@ const enamelColorPresets = [
 // COMPONENT
 // ---------------------------------------------------------------------------
 
+function resolveCoinGenerationEndpoint(): string {
+  const fullEndpoint = String(import.meta.env.VITE_AI_COIN_ENDPOINT || '').trim();
+  if (fullEndpoint) {
+    return fullEndpoint;
+  }
+  const baseUrl = String(import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (baseUrl) {
+    return `${baseUrl.replace(/\/+$/, '')}/api/generate-coin`;
+  }
+  return '/api/generate-coin';
+}
+
 export const QuoteBuilderScreen: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -665,14 +677,29 @@ export const QuoteBuilderScreen: React.FC = () => {
       body: JSON.stringify(sideSpecs),
     });
 
-    const data = (await response.json().catch(() => ({}))) as {
+    const rawBody = await response.text().catch(() => '');
+    let data: {
       imageUrl?: string;
       prompt?: string;
       error?: string;
-    };
+    } = {};
+    if (rawBody) {
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        data = {};
+      }
+    }
 
     if (!response.ok) {
-      const err = new Error(data.error || `Generation endpoint returned ${response.status}`) as Error & {
+      let message = data.error || `Generation endpoint returned ${response.status}`;
+      if (response.status === 405 && !data.error) {
+        message =
+          `Generation endpoint returned 405 (Method Not Allowed) for POST ${endpoint}. ` +
+          'The live host routed this POST request to a static asset/SPA route instead of the /api/generate-coin server handler. ' +
+          'Deploy the /api/generate-coin API route or set VITE_API_BASE_URL / VITE_AI_COIN_ENDPOINT to your backend API.';
+      }
+      const err = new Error(message) as Error & {
         prompt?: string;
       };
       err.prompt = data.prompt;
@@ -777,8 +804,7 @@ export const QuoteBuilderScreen: React.FC = () => {
         aiBackError: undefined,
       });
 
-      const endpoint =
-        (import.meta.env.VITE_AI_COIN_ENDPOINT as string | undefined) || '/api/generate-coin';
+      const endpoint = resolveCoinGenerationEndpoint();
 
       try {
         // 1. Generate Front (Obverse) side and persist immediately
@@ -899,8 +925,7 @@ export const QuoteBuilderScreen: React.FC = () => {
     setIsBackGenerating(true);
     updateQuoteById(targetQuoteId, { aiBackError: undefined });
 
-    const endpoint =
-      (import.meta.env.VITE_AI_COIN_ENDPOINT as string | undefined) || '/api/generate-coin';
+    const endpoint = resolveCoinGenerationEndpoint();
 
     const specsForBack: AiCoinSpecs = {
       ...(targetDraft.confirmedSpecs || {
