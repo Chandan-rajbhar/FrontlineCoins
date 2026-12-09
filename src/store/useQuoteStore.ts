@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 export type CoinShape = 'round' | 'shield' | 'star' | 'dog-tag' | 'custom';
+export type AiDesignStatus = 'idle' | 'generating' | 'ready' | 'error' | 'skipped';
 
 export interface QuoteDraft {
   categorySlug: string;
@@ -13,6 +14,8 @@ export interface QuoteDraft {
   aiPrompt?: string;
   aiGeneratedImageUrl?: string;
   aiDesignSide?: 'front' | 'back';
+  aiStatus?: AiDesignStatus;
+  generatedSpecKey?: string;
   deadline: string;
   contactName: string;
   contactEmail: string;
@@ -35,6 +38,7 @@ const initialDraft: QuoteDraft = {
   finishId: 'ant-gold',
   artworkUploaded: false,
   aiDesignSide: 'front',
+  aiStatus: 'idle',
   deadline: 'Standard (14 Days)',
   contactName: 'Lt. Marcus Vance',
   contactEmail: 'm.vance@mpd.gov',

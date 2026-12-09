@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Shield,
@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { Segmented } from '../../components/ui/Segmented';
 import { Chip } from '../../components/ui/Chip';
-import { CoinShape, useQuoteStore } from '../../store/useQuoteStore';
+import {
+  AiCoinPreviewCard,
+  AiCoinSpecs,
+  buildCoinAiPrompt,
+} from '../../components/domain/AiCoinPreviewCard';
+import { AiDesignStatus, CoinShape, useQuoteStore } from '../../store/useQuoteStore';
 
 // ---------------------------------------------------------------------------
 // DATA OPTIONS
@@ -311,9 +316,162 @@ export const QuoteBuilderScreen: React.FC = () => {
   const [notes, setNotes] = useState('Please ensure high relief on star and seal.');
   const [isSubmitted, setIsSubmitted] = useState(false);
 
+  // Step 4 AI Coin Preview state (Option B)
+  const [aiStatus, setAiStatus] = useState<AiDesignStatus>('idle');
+  const [aiImageUrl, setAiImageUrl] = useState<string | undefined>(undefined);
+  const [aiPromptUsed, setAiPromptUsed] = useState<string | undefined>(undefined);
+  const [aiSide, setAiSide] = useState<'front' | 'back'>('front');
+  const [aiError, setAiError] = useState<string | undefined>(undefined);
+  const [aiGenCount, setAiGenCount] = useState(0);
+  const [generatedSpecKey, setGeneratedSpecKey] = useState('');
+  const aiRequestRef = useRef(0);
+
   // Dynamic names & calculations
   const currentProduct = productOptions.find((p) => p.id === selectedProduct) || productOptions[0];
   const currentShape = shapeOptions.find((s) => s.value === selectedShape) || shapeOptions[0];
+  const currentFinishLabel = finishOptions.find((f) => f.value === selectedFinish)?.label || selectedFinish;
+  const currentEdgeLabel = edgeOptions.find((e) => e.value === edgeStyle)?.label || edgeStyle;
+
+  const displayDiameter = selectedDiameter.trim() || '1.75';
+  const numericDiameter = parseFloat(displayDiameter) || 1.75;
+  const effectiveQuantity = Math.max(1, selectedQuantity);
+
+  const specKey = [
+    selectedProduct,
+    selectedShape,
+    displayDiameter,
+    selectedFinish,
+    relief,
+    edgeStyle,
+    selectedAddons.slice().sort().join(','),
+  ].join('|');
+
+  const aiSpecs: AiCoinSpecs = {
+    productName: currentProduct.name,
+    shape: selectedShape,
+    shapeLabel: currentShape.label,
+    size: displayDiameter,
+    finish: selectedFinish,
+    finishLabel: currentFinishLabel,
+    relief,
+    edgeStyle,
+    edgeLabel: currentEdgeLabel,
+    addons: selectedAddons,
+    unitName,
+    notes,
+    side: aiSide,
+  };
+
+  const triggerAiGeneration = useCallback(
+    async (tweakNote?: string, sideOverride?: 'front' | 'back') => {
+      const requestId = ++aiRequestRef.current;
+      const activeSide = sideOverride ?? aiSide;
+      const specsForRun: AiCoinSpecs = {
+        productName: currentProduct.name,
+        shape: selectedShape,
+        shapeLabel: currentShape.label,
+        size: displayDiameter,
+        finish: selectedFinish,
+        finishLabel: currentFinishLabel,
+        relief,
+        edgeStyle,
+        edgeLabel: currentEdgeLabel,
+        addons: selectedAddons,
+        unitName,
+        notes,
+        side: activeSide,
+        tweakNote,
+      };
+
+      setAiStatus('generating');
+      setAiError(undefined);
+      updateDraft({ aiStatus: 'generating', aiDesignSide: activeSide });
+
+      try {
+        const endpoint =
+          (import.meta.env.VITE_AI_COIN_ENDPOINT as string | undefined) || '/api/generate-coin';
+
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(specsForRun),
+        });
+
+        const data = (await response.json().catch(() => ({}))) as {
+          imageUrl?: string;
+          prompt?: string;
+          error?: string;
+        };
+
+        if (!response.ok) {
+          throw new Error(data.error || `Groq API endpoint returned ${response.status}`);
+        }
+        if (!data.imageUrl) {
+          throw new Error('No preview image was returned by Groq AI.');
+        }
+
+        const nextImageUrl = data.imageUrl;
+        const nextPrompt = data.prompt || buildCoinAiPrompt(specsForRun);
+
+        if (requestId !== aiRequestRef.current) return;
+
+        setAiImageUrl(nextImageUrl);
+        setAiPromptUsed(nextPrompt);
+        setAiStatus('ready');
+        setAiGenCount((c) => c + 1);
+        setGeneratedSpecKey(specKey);
+        updateDraft({
+          aiStatus: 'ready',
+          aiGeneratedImageUrl: nextImageUrl,
+          aiPrompt: nextPrompt,
+          generatedSpecKey: specKey,
+          aiDesignSide: activeSide,
+        });
+      } catch (err) {
+        if (requestId !== aiRequestRef.current) return;
+        const message = err instanceof Error ? err.message : 'Unable to generate AI coin preview.';
+        setAiError(message);
+        setAiStatus('error');
+        updateDraft({ aiStatus: 'error' });
+      }
+    },
+    [
+      aiSide,
+      currentProduct.name,
+      currentShape.label,
+      currentFinishLabel,
+      currentEdgeLabel,
+      displayDiameter,
+      edgeStyle,
+      notes,
+      relief,
+      selectedAddons,
+      selectedFinish,
+      selectedShape,
+      specKey,
+      unitName,
+      updateDraft,
+    ]
+  );
+
+  const handleSkipAi = () => {
+    aiRequestRef.current += 1;
+    setAiStatus('skipped');
+    updateDraft({ aiStatus: 'skipped' });
+  };
+
+  const handleChangeAiSide = (side: 'front' | 'back') => {
+    setAiSide(side);
+    triggerAiGeneration(undefined, side);
+  };
+
+  useEffect(() => {
+    if (step === 4 && (aiStatus === 'idle' || (aiStatus === 'ready' && generatedSpecKey !== specKey))) {
+      triggerAiGeneration();
+    }
+  }, [step, specKey, aiStatus, generatedSpecKey, triggerAiGeneration]);
+
+  const isSubmitBlocked = step === 4 && aiStatus !== 'ready' && aiStatus !== 'skipped';
 
   const stepName =
     step === 1
@@ -325,10 +483,6 @@ export const QuoteBuilderScreen: React.FC = () => {
       : 'Review & submit';
 
   const progressPercent = (step / 4) * 100;
-
-  const displayDiameter = selectedDiameter.trim() || '1.75';
-  const numericDiameter = parseFloat(displayDiameter) || 1.75;
-  const effectiveQuantity = Math.max(1, selectedQuantity);
 
   // Calculate pricing
   const baseRate =
@@ -359,6 +513,7 @@ export const QuoteBuilderScreen: React.FC = () => {
 
   // Navigation handlers
   const handleNext = () => {
+    if (step === 4 && isSubmitBlocked) return;
     if (step < 4) {
       setStep((s) => s + 1);
       // Scroll to top when moving to next step
@@ -433,6 +588,24 @@ export const QuoteBuilderScreen: React.FC = () => {
               <Clock className="w-[16px] h-[16px] shrink-0" />
               <span>Standard delivery: 12–15 business days following proof approval.</span>
             </div>
+
+            {aiStatus === 'ready' && aiImageUrl && (
+              <div className="flex items-center gap-[10px] border border-[#D9DCC8] bg-[#FAF9F5] p-[8px] rounded-[6px]">
+                <img
+                  src={aiImageUrl}
+                  alt="Attached AI Coin Concept"
+                  className="w-[46px] h-[46px] rounded-[4px] object-contain border border-[#D9DCC8] bg-white shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="font-display text-[11px] uppercase font-bold text-[#1B1C16]">
+                    AI Concept Attached ({aiSide} side)
+                  </div>
+                  <div className="font-sans text-[11px] text-[#5E6350] truncate">
+                    {currentShape.label} · {displayDiameter} in · {currentFinishLabel}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="w-full flex flex-col gap-[10px] pt-2">
@@ -448,7 +621,15 @@ export const QuoteBuilderScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                aiRequestRef.current += 1;
                 setIsSubmitted(false);
+                setAiStatus('idle');
+                setAiImageUrl(undefined);
+                setAiPromptUsed(undefined);
+                setAiError(undefined);
+                setAiGenCount(0);
+                setGeneratedSpecKey('');
+                updateDraft({ aiStatus: 'idle', aiGeneratedImageUrl: undefined, aiPrompt: undefined });
                 setStep(1);
               }}
               className="w-full h-[44px] bg-white border border-[#D9DCC8] text-[#1B1C16] font-sans text-[13px] font-semibold rounded-[6px] hover:bg-[#F4F3EA] transition-all"
@@ -925,9 +1106,22 @@ export const QuoteBuilderScreen: React.FC = () => {
                 Review Quote
               </h1>
               <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
-                Confirm your coin specs and enter delivery details to receive your formal estimate.
+                Confirm your AI coin concept, specs, and delivery details to receive your formal estimate.
               </p>
             </div>
+
+            {/* AI Coin Preview Card (Option B) */}
+            <AiCoinPreviewCard
+              specs={aiSpecs}
+              status={aiStatus}
+              imageUrl={aiImageUrl}
+              promptUsed={aiPromptUsed}
+              errorMessage={aiError}
+              generationCount={aiGenCount}
+              onGenerate={triggerAiGeneration}
+              onSkip={handleSkipAi}
+              onChangeSide={handleChangeAiSide}
+            />
 
             {/* Summary Card */}
             <div className="bg-white border border-[#D9DCC8] rounded-[10px] p-[14px] flex flex-col gap-[12px]">
@@ -1103,22 +1297,36 @@ export const QuoteBuilderScreen: React.FC = () => {
       </div>
 
       {/* Sticky bottom action bar: 72px high, white, 1px top border #D9DCC8, padding 0 12px, space-between */}
-      <div className="h-[72px] bg-white border-t border-[#D9DCC8] px-[12px] flex items-center justify-between sticky bottom-0 z-30 w-full mt-auto">
+      <div className="min-h-[72px] py-[10px] bg-white border-t border-[#D9DCC8] px-[12px] flex items-center justify-between gap-[10px] sticky bottom-0 z-30 w-full mt-auto">
         <button
           type="button"
           onClick={handleBack}
-          className="font-sans text-[14px] font-medium text-[#1B1C16] underline underline-offset-[3px] hover:text-[#4A5A1E] transition-colors"
+          className="font-sans text-[14px] font-medium text-[#1B1C16] underline underline-offset-[3px] hover:text-[#4A5A1E] transition-colors shrink-0"
         >
           Back
         </button>
 
-        <button
-          type="button"
-          onClick={handleNext}
-          className="h-[48px] px-[28px] bg-[#FFCC00] text-[#1B1C16] font-display font-bold text-[14px] uppercase tracking-[0.1em] rounded-[6px] border-b-2 border-b-[#B38F00] hover:bg-[#E6B800] active:translate-y-[1px] transition-all flex items-center justify-center shrink-0"
-        >
-          {step === 4 ? 'Submit Quote' : 'Continue'}
-        </button>
+        <div className="flex flex-col items-end gap-[2px]">
+          <button
+            type="button"
+            disabled={isSubmitBlocked}
+            onClick={handleNext}
+            className={`h-[48px] px-[28px] font-display font-bold text-[14px] uppercase tracking-[0.1em] rounded-[6px] border-b-2 transition-all flex items-center justify-center shrink-0 ${
+              isSubmitBlocked
+                ? 'bg-[#E6E5DA] text-[#5E6350] border-b-[#C9CDB4] opacity-70 cursor-not-allowed'
+                : 'bg-[#FFCC00] text-[#1B1C16] border-b-[#B38F00] hover:bg-[#E6B800] active:translate-y-[1px]'
+            }`}
+          >
+            {step === 4 ? 'Submit Quote' : 'Continue'}
+          </button>
+          {isSubmitBlocked && (
+            <span className="font-sans text-[10px] text-[#5E6350]">
+              {aiStatus === 'generating'
+                ? 'Designing AI preview...'
+                : 'Generate or skip AI preview above'}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
