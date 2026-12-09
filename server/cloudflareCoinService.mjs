@@ -90,52 +90,100 @@ export function validateSpecsOnServer(specs) {
   return issues;
 }
 
+function describeShapeGeometry(specs) {
+  const customDesc = String(specs.customShapeDescription || '').trim();
+  if (specs.shape === 'custom' && customDesc) {
+    return {
+      isRound: false,
+      primaryPhrase: `die-cut "${customDesc}" shaped custom metal badge/medallion with an exact ${customDesc} outer silhouette`,
+      shortLabel: customDesc,
+      silhouetteConstraint: `Outer border MUST strictly follow the "${customDesc}" cutout outline — strictly non-circular silhouette, not a round circle.`,
+    };
+  }
+  if (specs.shape === 'shield') {
+    return {
+      isRound: false,
+      primaryPhrase: 'die-cut heraldic police shield-shaped metal badge medallion',
+      shortLabel: 'police shield',
+      silhouetteConstraint:
+        'Outer border MUST be a classic curved-top pointed-bottom shield silhouette — strictly non-circular, not a round circle.',
+    };
+  }
+  if (specs.shape === 'star') {
+    return {
+      isRound: false,
+      primaryPhrase: 'die-cut sheriff badge star-shaped metal medallion with ball-tipped points',
+      shortLabel: 'sheriff star',
+      silhouetteConstraint:
+        'Outer border MUST be a pointed star silhouette — strictly non-circular, not a round circle.',
+    };
+  }
+  if (specs.shape === 'dog-tag') {
+    return {
+      isRound: false,
+      primaryPhrase: 'vertical rounded-rectangle military dog-tag shaped metal medallion',
+      shortLabel: 'dog tag',
+      silhouetteConstraint:
+        'Outer border MUST be an elongated vertical rounded-rectangle dog-tag silhouette — strictly non-circular, not a round circle.',
+    };
+  }
+  return {
+    isRound: true,
+    primaryPhrase: 'round circular custom minted challenge coin',
+    shortLabel: 'round',
+    silhouetteConstraint: 'Clean circular round coin perimeter.',
+  };
+}
+
 export function buildDeterministicCoinPrompt(specs) {
-  const shapeText =
-    specs.shape === 'custom' && String(specs.customShapeDescription || '').trim()
-      ? `custom die-cut shape (${String(specs.customShapeDescription).trim()})`
-      : specs.shapeLabel || specs.shape || 'Round';
+  const shapeGeo = describeShapeGeometry(specs);
+  const sizeStr = String(specs.size || '1.75').replace(/"+$/, '').trim() || '1.75';
+  const finishStr = specs.finishLabel || specs.finish || 'Antique brass';
+  const reliefStr = specs.relief === '2d' ? '2D flat multi-level relief' : '3D sculpted dimensional relief';
+  const edgeStr = specs.edgeLabel || specs.edgeStyle || 'rope edge';
+  const productStr = specs.productName || 'Challenge Coin';
 
   const colorsText =
     Array.isArray(specs.enamelColors) && specs.enamelColors.length > 0
-      ? specs.enamelColors.join(', ')
-      : 'no colored enamel (all-metal finish)';
+      ? `Enamel colors: ${specs.enamelColors.join(', ')}.`
+      : 'All-metal finish with no colored enamel.';
 
   const addonsText =
     Array.isArray(specs.addons) && specs.addons.length > 0
-      ? specs.addons.join(', ')
-      : 'none';
+      ? `Add-ons: ${specs.addons.join(', ')}.`
+      : '';
 
   const exactText = String(specs.coinText || '').trim();
   const designNotes = String(specs.designNotes || '').trim();
+  const tweakNote = String(specs.tweakNote || '').trim();
 
   const textClause = exactText
-    ? `Include ONLY this exact user-provided text with exact spelling: "${exactText}". Do NOT add, alter, or invent any other words, slogans, dates, or letters.`
-    : 'Include NO text, numbers, dates, or lettering anywhere on the coin. Do NOT invent any wording.';
+    ? `Exact lettering: "${exactText}" spelled verbatim, no other words.`
+    : 'No text, no words, no numbers.';
 
   const artworkClause = designNotes
-    ? `Center/surface design strictly follows the customer request: ${designNotes}.`
-    : 'Keep the metal surface clean with only a subtle bevel matching the selected shape and plating — do NOT invent extra logos, flags, eagles, skulls, stars, or unrequested symbols.';
-
-  const tweakClause = String(specs.tweakNote || '').trim()
-    ? ` Additional refinement requested: ${String(specs.tweakNote).trim()}.`
-    : '';
+    ? `Surface emblem strictly depicts: ${designNotes}.`
+    : `Clean beveled metal surface following the ${shapeGeo.shortLabel} contour, without unrequested emblems.`;
 
   const sideClause =
     specs.side === 'back'
-      ? `back (reverse) side view of the exact same physical coin (keep the exact same ${shapeText} silhouette, ${specs.size || '1.75'}-inch proportion, ${specs.finishLabel || specs.finish || 'Antique brass'} plating, ${specs.edgeLabel || specs.edgeStyle || 'rope edge'} perimeter, and color palette as the front face, rendered as the complementary reverse side)`
-      : 'front (obverse) primary face view';
+      ? `Back (reverse) side view matching the exact same ${shapeGeo.shortLabel} outer silhouette, ${finishStr} plating, and ${edgeStr} perimeter.`
+      : 'Front (obverse) primary face view.';
 
   return [
-    `Still, photorealistic studio product photograph of a single physical, manufacturable custom minted ${specs.productName || 'Challenge Coin'}, ${sideClause}.`,
-    `Shape & Dimensions: ${shapeText} silhouette, sized to ${specs.size || '1.75'} inches.`,
-    `Metal Plating & Finish: ${specs.finishLabel || specs.finish || 'Antique brass'} with realistic brushed/cast metallic micro-texture, natural specular reflections, and recessed patina.`,
-    `Relief & Edge: ${specs.relief === '2d' ? '2D Classic crisp multi-level flat metal' : '3D Sculpted dimensional relief'} with a ${specs.edgeLabel || specs.edgeStyle || 'rope edge'} perimeter.`,
-    `Enamel Colors: ${colorsText}. Add-ons: ${addonsText}.`,
+    `Still studio macro product photograph of a single physical custom-minted ${shapeGeo.primaryPhrase} (${productStr}), ${sizeStr}-inch scale.`,
+    shapeGeo.silhouetteConstraint,
+    sideClause,
+    `Metal & Edge: ${finishStr} plated metal with realistic metallic micro-texture and recessed patina, ${reliefStr}, ${edgeStr} perimeter.`,
+    colorsText,
+    addonsText,
     textClause,
-    artworkClause + tweakClause,
-    `Photography & Geometry Constraints: resting flat on a clean neutral matte studio surface (#F4F3EA), soft diffused overhead studio lighting, natural contact shadow, sharp macro focus. Strictly static single-frame still photograph — NO animation, NO video, NO GIF, NO motion blur, NO spinning coin, NO multiple angles or split frames, NO floating parts, NO hands, and NO physically impossible geometry.`,
-  ].join(' ');
+    artworkClause,
+    tweakNote ? `Refinement: ${tweakNote}.` : '',
+    'Resting flat on #F4F3EA matte studio surface, soft diffused lighting, crisp contact shadow, sharp macro focus, single static still photograph.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export async function generateCoinWithCloudflare(specs, env = process.env) {
