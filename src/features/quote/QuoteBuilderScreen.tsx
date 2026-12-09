@@ -297,7 +297,7 @@ export const QuoteBuilderScreen: React.FC = () => {
     if (nextDiameter !== selectedDiameter) {
       setSelectedDiameter(nextDiameter);
     }
-    updateDraft({ shape, size: `${nextDiameter || '1.75'}"` });
+    updateDraft({ shape, size: nextDiameter || '1.75' });
   };
 
   const handleCustomShapeChange = (val: string) => {
@@ -312,7 +312,7 @@ export const QuoteBuilderScreen: React.FC = () => {
 
   const handleSelectDiameter = (val: string) => {
     setSelectedDiameter(val);
-    updateDraft({ size: `${val}"` });
+    updateDraft({ size: val });
   };
 
   const handleManualDiameterChange = (raw: string) => {
@@ -321,7 +321,7 @@ export const QuoteBuilderScreen: React.FC = () => {
     setSelectedDiameter(sanitized);
     const parsed = parseFloat(sanitized);
     if (!isNaN(parsed) && parsed > 0) {
-      updateDraft({ size: `${sanitized}"` });
+      updateDraft({ size: sanitized });
     }
   };
 
@@ -329,7 +329,7 @@ export const QuoteBuilderScreen: React.FC = () => {
     const parsed = parseFloat(selectedDiameter);
     if (isNaN(parsed) || parsed <= 0) {
       setSelectedDiameter('1.75');
-      updateDraft({ size: '1.75"' });
+      updateDraft({ size: '1.75' });
     }
   };
 
@@ -387,9 +387,10 @@ export const QuoteBuilderScreen: React.FC = () => {
 
   // Step 4 AI Coin Preview state (persisted per quote ID in useQuoteStore)
   const [aiSide, setAiSide] = useState<'front' | 'back'>(draft.aiDesignSide || 'front');
-  const [aiError, setAiError] = useState<string | undefined>(undefined);
+  const [localAiError, setLocalAiError] = useState<string | undefined>(undefined);
   const [isBackGenerating, setIsBackGenerating] = useState(false);
   const aiStatus: AiDesignStatus = draft.aiStatus || 'idle';
+  const aiError = draft.aiError || localAiError;
   const aiFrontImageUrl = draft.aiFrontImageUrl || draft.aiGeneratedImageUrl;
   const aiBackImageUrl = draft.aiBackImageUrl;
   const aiImageUrl = aiFrontImageUrl;
@@ -398,6 +399,7 @@ export const QuoteBuilderScreen: React.FC = () => {
   const aiFrontPromptUsed = draft.aiFrontPrompt || draft.aiPrompt;
   const aiBackPromptUsed = draft.aiBackPrompt;
   const aiBackError = draft.aiBackError;
+  const specsModifiedAfterPreview = Boolean(draft.specsModifiedAfterPreview);
   const aiAssetId = draft.aiAssetId;
   const aiPromptUsed = draft.aiPrompt;
   const aiGenCount = draft.aiGenerationCount || 0;
@@ -438,7 +440,7 @@ export const QuoteBuilderScreen: React.FC = () => {
     setNotes(current.notes || '');
     setIsSubmitted(Boolean(current.submitted));
     setAiSide(current.aiDesignSide || 'front');
-    setAiError(undefined);
+    setLocalAiError(undefined);
     setIsBackGenerating(false);
   }, [activeQuoteId]);
 
@@ -727,8 +729,8 @@ export const QuoteBuilderScreen: React.FC = () => {
       const targetQuoteId = storeState.activeQuoteId;
       const targetDraft = storeState.quotes[targetQuoteId] || storeState.draft;
 
-      // Synchronous duplicate-request lock per quote ID
-      if (inFlightQuoteRef.current[targetQuoteId]) return;
+      // Synchronous duplicate-request lock per quote ID (cleared automatically if spec edit reset status to 'idle')
+      if (inFlightQuoteRef.current[targetQuoteId] && targetDraft.aiStatus === 'generating') return;
 
       // Enforce explicit lifecycle rules:
       // - 'new' only starts when idle or skipped
@@ -797,11 +799,13 @@ export const QuoteBuilderScreen: React.FC = () => {
         tweakNote: baseSpecs.tweakNote,
       };
 
-      setAiError(undefined);
+      setLocalAiError(undefined);
       updateQuoteById(targetQuoteId, {
         aiStatus: 'generating',
         aiDesignSide: activeSide,
+        aiError: undefined,
         aiBackError: undefined,
+        specsModifiedAfterPreview: false,
       });
 
       const endpoint = resolveCoinGenerationEndpoint();
@@ -815,8 +819,11 @@ export const QuoteBuilderScreen: React.FC = () => {
 
         if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
 
-        const latestDraft = useQuoteStore.getState().quotes[targetQuoteId] || targetDraft;
-        const nextCount = (latestDraft.aiGenerationCount || 0) + 1;
+        const latestAfterFront = useQuoteStore.getState().quotes[targetQuoteId] || targetDraft;
+        // If user went back and edited coin selections mid-flight, discard superseded response
+        if (latestAfterFront.aiStatus !== 'generating') return;
+
+        const nextCount = (latestAfterFront.aiGenerationCount || 0) + 1;
         const frontAssetId = `AST-${targetQuoteId}-${nextCount}-F`;
         const backAssetId = `AST-${targetQuoteId}-${nextCount}-B`;
 
@@ -828,6 +835,8 @@ export const QuoteBuilderScreen: React.FC = () => {
           });
 
           if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+          const latestAfterBack = useQuoteStore.getState().quotes[targetQuoteId];
+          if (latestAfterBack && latestAfterBack.aiStatus !== 'generating') return;
 
           updateQuoteById(targetQuoteId, {
             aiStatus: 'ready',
@@ -840,13 +849,18 @@ export const QuoteBuilderScreen: React.FC = () => {
             aiPrompt: frontResult.prompt,
             aiFrontPrompt: frontResult.prompt,
             aiBackPrompt: backResult.prompt,
+            aiError: undefined,
             aiBackError: undefined,
+            specsModifiedAfterPreview: false,
             aiGenerationCount: nextCount,
             generatedSpecKey: specKey,
             confirmedSpecs: persistedSpecsSnapshot,
           });
         } catch (backErr) {
           if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+          const latestAfterBackErr = useQuoteStore.getState().quotes[targetQuoteId];
+          if (latestAfterBackErr && latestAfterBackErr.aiStatus !== 'generating') return;
+
           const backMsg =
             backErr instanceof Error ? backErr.message : 'Unable to generate Back preview.';
           // Preserve generated Front image even if Back request failed
@@ -858,7 +872,9 @@ export const QuoteBuilderScreen: React.FC = () => {
             aiFrontAssetId: frontAssetId,
             aiPrompt: frontResult.prompt,
             aiFrontPrompt: frontResult.prompt,
+            aiError: undefined,
             aiBackError: backMsg,
+            specsModifiedAfterPreview: false,
             aiGenerationCount: nextCount,
             generatedSpecKey: specKey,
             confirmedSpecs: persistedSpecsSnapshot,
@@ -866,17 +882,24 @@ export const QuoteBuilderScreen: React.FC = () => {
         }
       } catch (err) {
         if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+        const latestOnErr = useQuoteStore.getState().quotes[targetQuoteId];
+        if (latestOnErr && latestOnErr.aiStatus !== 'generating') return;
+
         const promptFromErr = (err as { prompt?: string })?.prompt;
         const message = err instanceof Error ? err.message : 'Unable to generate AI coin preview.';
         if (useQuoteStore.getState().activeQuoteId === targetQuoteId) {
-          setAiError(message);
+          setLocalAiError(message);
         }
         updateQuoteById(targetQuoteId, {
           aiStatus: 'error',
+          aiError: message,
+          specsModifiedAfterPreview: false,
           ...(promptFromErr ? { aiPrompt: promptFromErr } : {}),
         });
       } finally {
-        inFlightQuoteRef.current[targetQuoteId] = false;
+        if (requestSeqByQuoteRef.current[targetQuoteId] === nextRequestSeq) {
+          inFlightQuoteRef.current[targetQuoteId] = false;
+        }
       }
     },
     [
@@ -1001,8 +1024,12 @@ export const QuoteBuilderScreen: React.FC = () => {
     inFlightQuoteRef.current[activeQuoteId] = false;
     requestSeqByQuoteRef.current[activeQuoteId] =
       (requestSeqByQuoteRef.current[activeQuoteId] || 0) + 1;
-    setAiError(undefined);
-    updateDraft({ aiStatus: 'skipped' });
+    setLocalAiError(undefined);
+    updateDraft({
+      aiStatus: 'skipped',
+      aiError: undefined,
+      specsModifiedAfterPreview: false,
+    });
   };
 
   // Switching Front/Back view only toggles the display view for the current saved preview; never triggers AI generation or alters saved specs.
@@ -1870,6 +1897,7 @@ export const QuoteBuilderScreen: React.FC = () => {
               backErrorMessage={aiBackError}
               isBackGenerating={isBackGenerating}
               specsOutdated={specsOutdated}
+              specsModifiedAfterPreview={specsModifiedAfterPreview}
               generationCount={aiGenCount}
               onGenerate={triggerAiGeneration}
               onRetryBack={handleRetryBack}

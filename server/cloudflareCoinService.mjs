@@ -159,7 +159,7 @@ export async function generateCoinWithCloudflare(specs, env = process.env) {
     apiToken === 'your_cloudflare_workers_ai_token_here'
   ) {
     const error = new Error(
-      'CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN is not configured. Add both to your .env file and restart the dev server.'
+      'CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN is missing on the server. Add both to your live hosting Environment Variables (and redeploy), or add both to your local .env file and restart the dev server.'
     );
     error.statusCode = 503;
     error.generatedPrompt = prompt;

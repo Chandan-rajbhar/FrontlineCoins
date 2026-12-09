@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   SkipForward,
   AlertTriangle,
+  Download,
 } from 'lucide-react';
 import { AiDesignStatus, CoinShape } from '../../store/useQuoteStore';
 
@@ -59,6 +60,7 @@ interface AiCoinPreviewCardProps {
   backErrorMessage?: string;
   isBackGenerating?: boolean;
   specsOutdated?: boolean;
+  specsModifiedAfterPreview?: boolean;
   generationCount: number;
   maxGenerations?: number;
   onGenerate: (tweakNote?: string, mode?: 'new' | 'regenerate' | 'retry') => void;
@@ -104,13 +106,9 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
   assetId,
   frontAssetId,
   backAssetId,
-  promptUsed,
-  frontPromptUsed,
-  backPromptUsed,
   errorMessage,
   backErrorMessage,
   isBackGenerating = false,
-  specsOutdated = false,
   generationCount,
   maxGenerations = 5,
   onGenerate,
@@ -143,9 +141,23 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
   const activeSideValid = specs.side === 'back' ? isValidBackImage : isValidFrontImage;
   const activeAssetId =
     specs.side === 'back' ? backAssetId || assetId : frontAssetId || assetId;
-  const activePromptUsed =
-    specs.side === 'back' ? backPromptUsed || promptUsed : frontPromptUsed || promptUsed;
   const displaySpecs = status === 'ready' && confirmedSpecs ? confirmedSpecs : specs;
+
+  const handleDownloadImage = () => {
+    if (!activeSideImageUrl || !activeSideValid) return;
+    const extMatch = activeSideImageUrl.match(/^data:image\/(png|jpeg|jpg|webp);/i);
+    const ext = extMatch
+      ? extMatch[1].toLowerCase() === 'jpeg'
+        ? 'jpg'
+        : extMatch[1].toLowerCase()
+      : 'png';
+    const link = document.createElement('a');
+    link.href = activeSideImageUrl;
+    link.download = `frontline-coin-${displaySpecs.shape}-${specs.side}.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   const shapeDisplay =
     displaySpecs.shape === 'custom' && displaySpecs.customShapeDescription?.trim()
@@ -172,13 +184,8 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
           <div>
             <div className="flex items-center gap-[6px]">
               <h2 className="font-display font-bold text-[14px] uppercase tracking-[0.04em] text-[#1B1C16]">
-                AI Coin Preview
+                AI Generated
               </h2>
-              {status === 'ready' && hasAnyValidImage && (
-                <span className="font-display text-[9px] font-bold uppercase px-[6px] py-[1px] rounded-[3px] bg-[#E7ECD2] text-[#3D4C11] border border-[#C9CDB4]">
-                  Static Image
-                </span>
-              )}
               {status === 'skipped' && (
                 <span className="font-display text-[9px] font-bold uppercase px-[6px] py-[1px] rounded-[3px] bg-[#F4F3EA] text-[#5E6350] border border-[#D9DCC8]">
                   Skipped
@@ -329,16 +336,9 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
               </span>
             </div>
 
-            {specsOutdated && (
-              <div className="rounded-[6px] border border-[#D4A017]/50 bg-[#FFFBE6] px-[9px] py-[6px] font-sans text-[11px] leading-[15px] text-[#7A5B00]">
-                Selections changed since this preview was generated. Showing your saved quote preview — click{' '}
-                <strong>Regenerate</strong> to apply updates.
-              </div>
-            )}
-
-            {/* Responsive Preview Image + Confirmed Specs Side-by-Side */}
-            <div className="grid grid-cols-1 min-[370px]:grid-cols-[148px_1fr] gap-[10px] items-start">
-              <div className="bg-white border border-[#D9DCC8] rounded-[6px] p-[6px] flex flex-col items-center justify-center gap-[4px] min-h-[152px]">
+            {/* Large Responsive Preview Image + Confirmed Specs */}
+            <div className="flex flex-col gap-[10px]">
+              <div className="bg-white border border-[#D9DCC8] rounded-[6px] p-[12px] flex flex-col items-center justify-center gap-[6px] min-h-[240px]">
                 {activeSideValid && activeSideImageUrl ? (
                   <>
                     <img
@@ -349,15 +349,25 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
                           ? setBackRenderFailed(true)
                           : setFrontRenderFailed(true)
                       }
-                      className="w-full max-w-[140px] aspect-square object-contain rounded-[4px]"
+                      className="w-full max-w-[260px] aspect-square object-contain rounded-[6px]"
                     />
-                    <span className="font-sans text-[10px] text-[#5E6350] text-center">
-                      {specs.side === 'back' ? 'Back (Reverse)' : 'Front (Obverse)'} view · Saved preview
-                    </span>
+                    <div className="w-full flex items-center justify-between gap-[8px] pt-[2px]">
+                      <span className="font-sans text-[11px] text-[#5E6350]">
+                        {specs.side === 'back' ? 'Back (Reverse)' : 'Front (Obverse)'} view · Saved preview
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDownloadImage}
+                        className="h-[28px] px-[10px] rounded-[5px] bg-[#E7ECD2] border border-[#C9CDB4] text-[#3D4C11] hover:bg-[#dce4bd] font-display text-[10.5px] uppercase font-semibold inline-flex items-center gap-[4px] transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Download className="w-[12px] h-[12px]" />
+                        <span>Download</span>
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <div className="flex flex-col items-center justify-center text-center gap-[6px] p-[8px]">
-                    <span className="font-sans text-[10.5px] text-[#5E6350] leading-[14px]">
+                    <span className="font-sans text-[11px] text-[#5E6350] leading-[15px]">
                       {isBackGenerating
                         ? 'Generating Back (Reverse) preview...'
                         : backErrorMessage || 'Back (Reverse) preview not generated yet.'}
@@ -367,7 +377,7 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
                         type="button"
                         disabled={isBackGenerating || isGenerating}
                         onClick={onRetryBack}
-                        className="h-[28px] px-[10px] rounded-[5px] bg-[#4A5A1E] text-white font-display text-[10px] uppercase font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="h-[30px] px-[12px] rounded-[5px] bg-[#4A5A1E] text-white font-display text-[10.5px] uppercase font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {isBackGenerating
                           ? 'Generating...'
@@ -381,66 +391,61 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
               </div>
 
               {/* Confirmed Settings Sent to Model */}
-              <div className="bg-white border border-[#D9DCC8] rounded-[6px] p-[8px] flex flex-col gap-[3px] text-[11px] leading-[15px]">
-                <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[#4A5A1E] border-b border-[#D9DCC8]/70 pb-[3px] mb-[1px]">
+              <div className="bg-white border border-[#D9DCC8] rounded-[6px] p-[10px] flex flex-col gap-[4px] text-[11px] leading-[15px]">
+                <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[#4A5A1E] border-b border-[#D9DCC8]/70 pb-[3px] mb-[2px]">
                   Confirmed Specs Used
                 </span>
-                {activeAssetId && (
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-x-[12px] gap-y-[3px]">
+                  {activeAssetId && (
+                    <div>
+                      <span className="text-[#5E6350]">Asset ID:</span>{' '}
+                      <strong className="text-[#1B1C16] font-medium">{activeAssetId}</strong>
+                    </div>
+                  )}
                   <div>
-                    <span className="text-[#5E6350]">Asset ID:</span>{' '}
-                    <strong className="text-[#1B1C16] font-medium">{activeAssetId}</strong>
+                    <span className="text-[#5E6350]">Type:</span>{' '}
+                    <strong className="text-[#1B1C16] font-medium">{displaySpecs.productName}</strong>
                   </div>
-                )}
-                <div>
-                  <span className="text-[#5E6350]">Type:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{displaySpecs.productName}</strong>
-                </div>
-                <div>
-                  <span className="text-[#5E6350]">Shape:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{shapeDisplay}</strong>
-                </div>
-                <div>
-                  <span className="text-[#5E6350]">Size / View:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">
-                    {displaySpecs.size} in · {specs.side}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#5E6350]">Finish:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{displaySpecs.finishLabel}</strong>
-                </div>
-                <div>
-                  <span className="text-[#5E6350]">Relief / Edge:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">
-                    {displaySpecs.relief.toUpperCase()} · {displaySpecs.edgeLabel}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-[#5E6350]">Colors:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{colorsDisplay}</strong>
-                </div>
-                <div className="break-words">
-                  <span className="text-[#5E6350]">Text:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{textDisplay}</strong>
-                </div>
-                {displaySpecs.referenceFileName && (
-                  <div className="truncate">
-                    <span className="text-[#5E6350]">Ref art:</span>{' '}
+                  <div>
+                    <span className="text-[#5E6350]">Shape:</span>{' '}
+                    <strong className="text-[#1B1C16] font-medium">{shapeDisplay}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#5E6350]">Size / View:</span>{' '}
                     <strong className="text-[#1B1C16] font-medium">
-                      {displaySpecs.referenceFileName}
+                      {displaySpecs.size} in · {specs.side}
                     </strong>
                   </div>
-                )}
+                  <div>
+                    <span className="text-[#5E6350]">Finish:</span>{' '}
+                    <strong className="text-[#1B1C16] font-medium">{displaySpecs.finishLabel}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#5E6350]">Relief / Edge:</span>{' '}
+                    <strong className="text-[#1B1C16] font-medium">
+                      {displaySpecs.relief.toUpperCase()} · {displaySpecs.edgeLabel}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#5E6350]">Colors:</span>{' '}
+                    <strong className="text-[#1B1C16] font-medium">{colorsDisplay}</strong>
+                  </div>
+                  <div className="break-words">
+                    <span className="text-[#5E6350]">Text:</span>{' '}
+                    <strong className="text-[#1B1C16] font-medium">{textDisplay}</strong>
+                  </div>
+                  {displaySpecs.referenceFileName && (
+                    <div className="truncate min-[380px]:col-span-2">
+                      <span className="text-[#5E6350]">Ref art:</span>{' '}
+                      <strong className="text-[#1B1C16] font-medium">
+                        {displaySpecs.referenceFileName}
+                      </strong>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-
-          {activePromptUsed && (
-            <p className="font-sans text-[11px] leading-[15px] text-[#5E6350] bg-[#FAF9F5] border border-[#D9DCC8]/80 rounded-[6px] px-[10px] py-[7px]">
-              <strong className="text-[#1B1C16]">Prompt sent ({specs.side}):</strong>{' '}
-              {activePromptUsed}
-            </p>
-          )}
 
           {/* Optional Tweak + Regenerate */}
           <div className="flex items-center gap-[6px]">
@@ -480,12 +485,6 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
                     ? 'Returned asset was rejected because it is not a supported static raster image (PNG, JPEG, or WebP).'
                     : errorMessage || 'Could not generate a static photorealistic coin preview.'}
                 </p>
-                {promptUsed && (
-                  <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] bg-white/80 border border-[#D9DCC8] rounded-[5px] p-[8px] mt-[2px]">
-                    <strong className="text-[#1B1C16]">Prompt built from your specs:</strong>{' '}
-                    {promptUsed}
-                  </div>
-                )}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-[8px]">

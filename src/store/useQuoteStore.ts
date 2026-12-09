@@ -56,11 +56,13 @@ export interface QuoteDraft {
   aiBackAssetId?: string;
   aiFrontPrompt?: string;
   aiBackPrompt?: string;
+  aiError?: string;
   aiBackError?: string;
   aiDesignSide: 'front' | 'back';
   aiStatus: AiDesignStatus;
   aiGenerationCount: number;
   generatedSpecKey?: string;
+  specsModifiedAfterPreview?: boolean;
   confirmedSpecs?: ConfirmedCoinSpecsSnapshot;
   deadline: string;
   contactName: string;
@@ -120,11 +122,13 @@ function createEmptyDraft(id = createQuoteId(), overrides?: Partial<QuoteDraft>)
     aiBackAssetId: undefined,
     aiFrontPrompt: undefined,
     aiBackPrompt: undefined,
+    aiError: undefined,
     aiBackError: undefined,
     aiDesignSide: 'front',
     aiStatus: 'idle',
     aiGenerationCount: 0,
     generatedSpecKey: undefined,
+    specsModifiedAfterPreview: false,
     confirmedSpecs: undefined,
     deadline: 'Standard (14 Days)',
     contactName: '',
@@ -199,6 +203,55 @@ const safeLocalStorage: StateStorage = {
   },
 };
 
+function normalizeSizeVal(val?: string): string {
+  return String(val || '')
+    .replace(/"+$/, '')
+    .trim();
+}
+
+function sameSortedArray(a?: string[], b?: string[]): boolean {
+  const left = [...(a || [])].sort();
+  const right = [...(b || [])].sort();
+  if (left.length !== right.length) return false;
+  return left.every((v, idx) => v === right[idx]);
+}
+
+function didCoinSpecsChange(current: QuoteDraft, fields: Partial<QuoteDraft>): boolean {
+  if ('categorySlug' in fields && fields.categorySlug !== current.categorySlug) return true;
+  if ('shape' in fields && fields.shape !== current.shape) return true;
+  if (
+    'customShapeDescription' in fields &&
+    (fields.customShapeDescription || '').trim() !== (current.customShapeDescription || '').trim()
+  ) {
+    return true;
+  }
+  if ('size' in fields && normalizeSizeVal(fields.size) !== normalizeSizeVal(current.size)) {
+    return true;
+  }
+  if ('finishId' in fields && fields.finishId !== current.finishId) return true;
+  if ('relief' in fields && fields.relief !== current.relief) return true;
+  if ('edgeStyle' in fields && fields.edgeStyle !== current.edgeStyle) return true;
+  if ('addons' in fields && !sameSortedArray(fields.addons, current.addons)) return true;
+  if ('enamelColors' in fields && !sameSortedArray(fields.enamelColors, current.enamelColors)) {
+    return true;
+  }
+  if ('coinText' in fields && (fields.coinText || '') !== (current.coinText || '')) return true;
+  if ('designNotes' in fields && (fields.designNotes || '') !== (current.designNotes || '')) {
+    return true;
+  }
+  if ('artworkStatus' in fields && fields.artworkStatus !== current.artworkStatus) return true;
+  if ('artworkFileName' in fields && fields.artworkFileName !== current.artworkFileName) {
+    return true;
+  }
+  if (
+    'referenceArtworkDataUrl' in fields &&
+    fields.referenceArtworkDataUrl !== current.referenceArtworkDataUrl
+  ) {
+    return true;
+  }
+  return false;
+}
+
 const firstDraft = createEmptyDraft();
 
 export const useQuoteStore = create<QuoteStore>()(
@@ -212,9 +265,37 @@ export const useQuoteStore = create<QuoteStore>()(
         set((state) => {
           const activeId = state.activeQuoteId;
           const current = state.quotes[activeId] || state.draft;
+          const normalizedFields: Partial<QuoteDraft> =
+            'size' in fields ? { ...fields, size: normalizeSizeVal(fields.size) || '1.75' } : fields;
+
+          const shouldResetStalePreview =
+            didCoinSpecsChange(current, normalizedFields) &&
+            (current.aiStatus === 'ready' ||
+              current.aiStatus === 'error' ||
+              current.aiStatus === 'generating');
+
           const updated: QuoteDraft = {
             ...current,
-            ...fields,
+            ...normalizedFields,
+            ...(shouldResetStalePreview
+              ? {
+                  aiStatus: 'idle' as AiDesignStatus,
+                  aiGeneratedImageUrl: undefined,
+                  aiFrontImageUrl: undefined,
+                  aiBackImageUrl: undefined,
+                  aiAssetId: undefined,
+                  aiFrontAssetId: undefined,
+                  aiBackAssetId: undefined,
+                  aiPrompt: undefined,
+                  aiFrontPrompt: undefined,
+                  aiBackPrompt: undefined,
+                  aiError: undefined,
+                  aiBackError: undefined,
+                  generatedSpecKey: undefined,
+                  confirmedSpecs: undefined,
+                  specsModifiedAfterPreview: current.aiStatus === 'ready',
+                }
+              : {}),
             id: activeId,
             updatedAt: new Date().toISOString(),
           };
