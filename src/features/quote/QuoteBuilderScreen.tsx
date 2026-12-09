@@ -5,7 +5,6 @@ import {
   UploadCloud,
   Check,
   CheckCircle2,
-  FileText,
   Layers,
   Award,
   CircleDot,
@@ -17,9 +16,15 @@ import { Chip } from '../../components/ui/Chip';
 import {
   AiCoinPreviewCard,
   AiCoinSpecs,
-  buildCoinAiPrompt,
+  ValidationIssue,
+  isSupportedStaticImageUrl,
 } from '../../components/domain/AiCoinPreviewCard';
-import { AiDesignStatus, CoinShape, useQuoteStore } from '../../store/useQuoteStore';
+import {
+  AiDesignStatus,
+  CoinShape,
+  ConfirmedCoinSpecsSnapshot,
+  useQuoteStore,
+} from '../../store/useQuoteStore';
 
 // ---------------------------------------------------------------------------
 // DATA OPTIONS
@@ -207,15 +212,39 @@ const addonOptions = [
   { id: 'edge-text', label: 'Laser engraved edge lettering' },
 ];
 
+const enamelColorPresets = [
+  'Tactical Black',
+  'Thin Blue Line',
+  'Crimson Red',
+  'Olive Drab',
+  'Navy Blue',
+  'White',
+  'Gold',
+];
+
 // ---------------------------------------------------------------------------
 // COMPONENT
 // ---------------------------------------------------------------------------
 
 export const QuoteBuilderScreen: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Initial step: If URL specifies a step or product, respect it; otherwise default to Step 2 if product is set, or Step 1
+  // Quote store (quote-scoped persistent state across quotes & previews)
+  const {
+    activeQuoteId,
+    quotes,
+    draft,
+    updateDraft,
+    updateQuoteById,
+    startNewQuote,
+    selectQuote,
+    markQuoteSubmitted,
+  } = useQuoteStore();
+
+  const initializedRouteRef = useRef(false);
+
+  // Initial step: Respect URL step/product on entry
   const initialStep = searchParams.get('step')
     ? parseInt(searchParams.get('step')!, 10)
     : searchParams.get('product')
@@ -223,20 +252,29 @@ export const QuoteBuilderScreen: React.FC = () => {
     : 1;
 
   const [step, setStep] = useState<number>(initialStep >= 1 && initialStep <= 4 ? initialStep : 1);
-  const [selectedProduct, setSelectedProduct] = useState<string>('challenge-coin');
+  const [selectedProduct, setSelectedProduct] = useState<string>(draft.categorySlug || 'challenge-coin');
 
   // Step 2 selections
-  const { draft, updateDraft } = useQuoteStore();
   const [selectedShape, setSelectedShape] = useState<CoinShape>(draft.shape || 'round');
-  const [selectedDiameter, setSelectedDiameter] = useState('1.75');
-  const [selectedQuantity, setSelectedQuantity] = useState(100);
-  const [quantityInput, setQuantityInput] = useState('100');
-  const [selectedFinish, setSelectedFinish] = useState('antique-brass');
+  const [customShapeDescription, setCustomShapeDescription] = useState(
+    draft.customShapeDescription || ''
+  );
+  const [selectedDiameter, setSelectedDiameter] = useState(
+    (draft.size || '1.75').replace(/"+$/, '') || '1.75'
+  );
+  const [selectedQuantity, setSelectedQuantity] = useState(draft.quantity || 100);
+  const [quantityInput, setQuantityInput] = useState(String(draft.quantity || 100));
+  const [selectedFinish, setSelectedFinish] = useState(draft.finishId || 'antique-brass');
 
   const activeSizeOptions =
     selectedShape !== 'round'
       ? [...diameterOptions, ...customShapeSizeOptions]
       : diameterOptions;
+
+  const handleSelectProduct = (productId: string) => {
+    setSelectedProduct(productId);
+    updateDraft({ categorySlug: productId });
+  };
 
   const handleSelectShape = (shape: CoinShape) => {
     setSelectedShape(shape);
@@ -248,6 +286,16 @@ export const QuoteBuilderScreen: React.FC = () => {
       setSelectedDiameter(nextDiameter);
     }
     updateDraft({ shape, size: `${nextDiameter || '1.75'}"` });
+  };
+
+  const handleCustomShapeChange = (val: string) => {
+    setCustomShapeDescription(val);
+    updateDraft({ customShapeDescription: val });
+  };
+
+  const handleSelectFinish = (val: string) => {
+    setSelectedFinish(val);
+    updateDraft({ finishId: val });
   };
 
   const handleSelectDiameter = (val: string) => {
@@ -301,30 +349,120 @@ export const QuoteBuilderScreen: React.FC = () => {
   };
 
   // Step 3 selections
-  const [artworkStatus, setArtworkStatus] = useState('upload');
-  const [relief, setRelief] = useState<'2d' | '3d'>('3d');
-  const [edgeStyle, setEdgeStyle] = useState('rope');
-  const [selectedAddons, setSelectedAddons] = useState<string[]>(['numbering']);
-  const [hasUploadedFile, setHasUploadedFile] = useState(true);
+  const [artworkStatus, setArtworkStatus] = useState(draft.artworkStatus || 'design-service');
+  const [relief, setRelief] = useState<'2d' | '3d'>(draft.relief || '3d');
+  const [edgeStyle, setEdgeStyle] = useState(draft.edgeStyle || 'rope');
+  const [selectedAddons, setSelectedAddons] = useState<string[]>(draft.addons || []);
+  const [enamelColors, setEnamelColors] = useState<string[]>(draft.enamelColors || []);
+  const [customColorInput, setCustomColorInput] = useState('');
+  const [coinText, setCoinText] = useState(draft.coinText || '');
+  const [designNotes, setDesignNotes] = useState(draft.designNotes || '');
+  const [uploadedFileName, setUploadedFileName] = useState<string | undefined>(draft.artworkFileName);
+  const [referenceArtworkDataUrl, setReferenceArtworkDataUrl] = useState<string | undefined>(
+    draft.referenceArtworkDataUrl
+  );
+  const [uploadError, setUploadError] = useState<string | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Step 4 form
-  const [unitName, setUnitName] = useState("Hillsborough County Sheriff's Office");
-  const [contactName, setContactName] = useState('Sgt. J. Miller');
-  const [email, setEmail] = useState('jmiller@teamhcso.gov');
-  const [phone, setPhone] = useState('(813) 247-8200');
-  const [deadline, setDeadline] = useState('Annual Awards Banquet (October 12)');
-  const [notes, setNotes] = useState('Please ensure high relief on star and seal.');
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  // Step 4 form (contact & delivery)
+  const [unitName, setUnitName] = useState(draft.agencyName || '');
+  const [contactName, setContactName] = useState(draft.contactName || '');
+  const [email, setEmail] = useState(draft.contactEmail || '');
+  const [phone, setPhone] = useState(draft.contactPhone || '');
+  const [deadline, setDeadline] = useState(draft.deadline || 'Standard (14 Days)');
+  const [notes, setNotes] = useState(draft.notes || '');
+  const [isSubmitted, setIsSubmitted] = useState(Boolean(draft.submitted));
 
-  // Step 4 AI Coin Preview state (Option B)
-  const [aiStatus, setAiStatus] = useState<AiDesignStatus>('idle');
-  const [aiImageUrl, setAiImageUrl] = useState<string | undefined>(undefined);
-  const [aiPromptUsed, setAiPromptUsed] = useState<string | undefined>(undefined);
-  const [aiSide, setAiSide] = useState<'front' | 'back'>('front');
+  // Step 4 AI Coin Preview state (persisted per quote ID in useQuoteStore)
+  const [aiSide, setAiSide] = useState<'front' | 'back'>(draft.aiDesignSide || 'front');
   const [aiError, setAiError] = useState<string | undefined>(undefined);
-  const [aiGenCount, setAiGenCount] = useState(0);
-  const [generatedSpecKey, setGeneratedSpecKey] = useState('');
-  const aiRequestRef = useRef(0);
+  const [isBackGenerating, setIsBackGenerating] = useState(false);
+  const aiStatus: AiDesignStatus = draft.aiStatus || 'idle';
+  const aiFrontImageUrl = draft.aiFrontImageUrl || draft.aiGeneratedImageUrl;
+  const aiBackImageUrl = draft.aiBackImageUrl;
+  const aiImageUrl = aiFrontImageUrl;
+  const aiFrontAssetId = draft.aiFrontAssetId || draft.aiAssetId;
+  const aiBackAssetId = draft.aiBackAssetId;
+  const aiFrontPromptUsed = draft.aiFrontPrompt || draft.aiPrompt;
+  const aiBackPromptUsed = draft.aiBackPrompt;
+  const aiBackError = draft.aiBackError;
+  const aiAssetId = draft.aiAssetId;
+  const aiPromptUsed = draft.aiPrompt;
+  const aiGenCount = draft.aiGenerationCount || 0;
+  const generatedSpecKey = draft.generatedSpecKey || '';
+  const confirmedSpecsSnapshot: AiCoinSpecs | null = draft.confirmedSpecs
+    ? {
+        ...draft.confirmedSpecs,
+        referenceArtworkDataUrl: draft.referenceArtworkDataUrl,
+      }
+    : null;
+  const inFlightQuoteRef = useRef<Record<string, boolean>>({});
+  const requestSeqByQuoteRef = useRef<Record<string, number>>({});
+
+  // Restore local form controls cleanly whenever activeQuoteId changes (never auto-generates AI)
+  useEffect(() => {
+    const current = useQuoteStore.getState().draft;
+    setSelectedProduct(current.categorySlug || 'challenge-coin');
+    setSelectedShape(current.shape || 'round');
+    setCustomShapeDescription(current.customShapeDescription || '');
+    setSelectedDiameter((current.size || '1.75').replace(/"+$/, '') || '1.75');
+    setSelectedQuantity(current.quantity || 100);
+    setQuantityInput(String(current.quantity || 100));
+    setSelectedFinish(current.finishId || 'antique-brass');
+    setArtworkStatus(current.artworkStatus || 'design-service');
+    setRelief(current.relief || '3d');
+    setEdgeStyle(current.edgeStyle || 'rope');
+    setSelectedAddons(current.addons || []);
+    setEnamelColors(current.enamelColors || []);
+    setCoinText(current.coinText || '');
+    setDesignNotes(current.designNotes || '');
+    setUploadedFileName(current.artworkFileName);
+    setReferenceArtworkDataUrl(current.referenceArtworkDataUrl);
+    setUnitName(current.agencyName || '');
+    setContactName(current.contactName || '');
+    setEmail(current.contactEmail || '');
+    setPhone(current.contactPhone || '');
+    setDeadline(current.deadline || 'Standard (14 Days)');
+    setNotes(current.notes || '');
+    setIsSubmitted(Boolean(current.submitted));
+    setAiSide(current.aiDesignSide || 'front');
+    setAiError(undefined);
+    setIsBackGenerating(false);
+  }, [activeQuoteId]);
+
+  // Handle explicit ?quoteId=..., ?new=1, or ?product=... entry params once without wiping active quote artwork
+  useEffect(() => {
+    if (initializedRouteRef.current) return;
+    initializedRouteRef.current = true;
+
+    const quoteIdParam = searchParams.get('quoteId');
+    const isNewParam = searchParams.get('new') === '1';
+    const productParam = searchParams.get('product');
+    const store = useQuoteStore.getState();
+
+    if (quoteIdParam && store.quotes[quoteIdParam]) {
+      store.selectQuote(quoteIdParam);
+      return;
+    }
+
+    if (isNewParam) {
+      store.startNewQuote(productParam ? { categorySlug: productParam } : undefined);
+      setStep(productParam ? 2 : 1);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('new');
+      setSearchParams(nextParams, { replace: true });
+      return;
+    }
+
+    if (productParam) {
+      if (store.draft.submitted) {
+        store.startNewQuote({ categorySlug: productParam });
+      } else {
+        setSelectedProduct(productParam);
+        store.updateDraft({ categorySlug: productParam });
+      }
+    }
+  }, [searchParams, setSearchParams]);
 
   // Dynamic names & calculations
   const currentProduct = productOptions.find((p) => p.id === selectedProduct) || productOptions[0];
@@ -336,20 +474,99 @@ export const QuoteBuilderScreen: React.FC = () => {
   const numericDiameter = parseFloat(displayDiameter) || 1.75;
   const effectiveQuantity = Math.max(1, selectedQuantity);
 
+  const handleToggleColor = (color: string) => {
+    setEnamelColors((prev) => {
+      const next = prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color];
+      updateDraft({ enamelColors: next });
+      return next;
+    });
+  };
+
+  const handleAddCustomColor = () => {
+    const trimmed = customColorInput.trim();
+    if (!trimmed) return;
+    if (!enamelColors.includes(trimmed)) {
+      const next = [...enamelColors, trimmed];
+      setEnamelColors(next);
+      updateDraft({ enamelColors: next });
+    }
+    setCustomColorInput('');
+  };
+
+  const handleReferenceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setUploadError(undefined);
+    if (!file) return;
+
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setUploadError(
+        'Only static PNG, JPEG, or WebP images can be uploaded as visual reference for AI.'
+      );
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setUploadError('Reference image must be 4MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : undefined;
+      if (result && isSupportedStaticImageUrl(result)) {
+        setUploadedFileName(file.name);
+        setReferenceArtworkDataUrl(result);
+        updateDraft({
+          artworkUploaded: true,
+          artworkFileName: file.name,
+          referenceArtworkDataUrl: result,
+        });
+      } else {
+        setUploadError('Could not read a valid static image from the selected file.');
+      }
+    };
+    reader.onerror = () => setUploadError('Failed to read the selected file.');
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveReferenceFile = () => {
+    setUploadedFileName(undefined);
+    setReferenceArtworkDataUrl(undefined);
+    setUploadError(undefined);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    updateDraft({
+      artworkUploaded: false,
+      artworkFileName: undefined,
+      referenceArtworkDataUrl: undefined,
+    });
+  };
+
   const specKey = [
     selectedProduct,
     selectedShape,
+    customShapeDescription.trim(),
     displayDiameter,
     selectedFinish,
     relief,
     edgeStyle,
     selectedAddons.slice().sort().join(','),
+    enamelColors.slice().sort().join(','),
+    coinText,
+    designNotes,
+    artworkStatus,
+    uploadedFileName || '',
+    referenceArtworkDataUrl ? referenceArtworkDataUrl.length : 0,
   ].join('|');
 
   const aiSpecs: AiCoinSpecs = {
+    productId: selectedProduct,
     productName: currentProduct.name,
     shape: selectedShape,
     shapeLabel: currentShape.label,
+    customShapeDescription: selectedShape === 'custom' ? customShapeDescription : undefined,
     size: displayDiameter,
     finish: selectedFinish,
     finishLabel: currentFinishLabel,
@@ -357,19 +574,163 @@ export const QuoteBuilderScreen: React.FC = () => {
     edgeStyle,
     edgeLabel: currentEdgeLabel,
     addons: selectedAddons,
-    unitName,
-    notes,
+    enamelColors,
+    coinText,
+    designNotes,
+    artworkStatus,
+    referenceFileName: artworkStatus === 'upload' ? uploadedFileName : undefined,
+    referenceArtworkDataUrl: artworkStatus === 'upload' ? referenceArtworkDataUrl : undefined,
     side: aiSide,
   };
 
+  const validationIssues: ValidationIssue[] = [];
+  if (relief === '3d' && selectedAddons.includes('epoxy')) {
+    validationIssues.push({
+      id: 'epoxy-3d-conflict',
+      message:
+        'Epoxy protective dome requires flat 2D relief and conflicts with 3D Sculpted relief.',
+      actions: [
+        {
+          label: 'Switch to 2D Classic',
+          onClick: () => {
+            setRelief('2d');
+            updateDraft({ relief: '2d' });
+          },
+        },
+        {
+          label: 'Remove Epoxy Dome',
+          onClick: () => {
+            const next = selectedAddons.filter((a) => a !== 'epoxy');
+            setSelectedAddons(next);
+            updateDraft({ addons: next });
+          },
+        },
+      ],
+    });
+  }
+  if (selectedProduct === 'bottle-opener' && numericDiameter < 1.75) {
+    validationIssues.push({
+      id: 'opener-min-size',
+      message: 'Bottle Opener coins require at least 1.75 in diameter for cutout strength.',
+      actions: [
+        {
+          label: 'Set Size to 1.75 in',
+          onClick: () => handleSelectDiameter('1.75'),
+        },
+      ],
+    });
+  }
+  if (selectedShape === 'custom' && !customShapeDescription.trim()) {
+    validationIssues.push({
+      id: 'custom-shape-missing',
+      message: 'Custom Cutout is selected without describing the custom outline shape.',
+      actions: [
+        {
+          label: 'Enter Shape in Step 2',
+          onClick: () => setStep(2),
+        },
+      ],
+    });
+  }
+  if (
+    artworkStatus === 'upload' &&
+    !referenceArtworkDataUrl &&
+    !coinText.trim() &&
+    !designNotes.trim()
+  ) {
+    validationIssues.push({
+      id: 'upload-missing',
+      message:
+        '"I have artwork / logo" is selected without an uploaded PNG/JPG/WEBP reference or design notes.',
+      actions: [
+        {
+          label: 'Upload or Describe in Step 3',
+          onClick: () => setStep(3),
+        },
+        {
+          label: 'Switch to Free Design Service',
+          onClick: () => {
+            setArtworkStatus('design-service');
+            updateDraft({ artworkStatus: 'design-service' });
+          },
+        },
+      ],
+    });
+  }
+
+  const requestCoinSide = useCallback(async (endpoint: string, sideSpecs: AiCoinSpecs) => {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sideSpecs),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      imageUrl?: string;
+      prompt?: string;
+      error?: string;
+    };
+
+    if (!response.ok) {
+      const err = new Error(data.error || `Generation endpoint returned ${response.status}`) as Error & {
+        prompt?: string;
+      };
+      err.prompt = data.prompt;
+      throw err;
+    }
+    if (!data.imageUrl || !isSupportedStaticImageUrl(data.imageUrl)) {
+      const err = new Error(
+        'Returned asset is not a supported static raster image (PNG, JPEG, or WebP).'
+      ) as Error & { prompt?: string };
+      err.prompt = data.prompt;
+      throw err;
+    }
+
+    return {
+      imageUrl: data.imageUrl,
+      prompt: data.prompt,
+    };
+  }, []);
+
   const triggerAiGeneration = useCallback(
-    async (tweakNote?: string, sideOverride?: 'front' | 'back') => {
-      const requestId = ++aiRequestRef.current;
-      const activeSide = sideOverride ?? aiSide;
-      const specsForRun: AiCoinSpecs = {
+    async (tweakNote?: string, mode: 'new' | 'regenerate' | 'retry' = 'new') => {
+      if (validationIssues.length > 0) return;
+
+      const storeState = useQuoteStore.getState();
+      const targetQuoteId = storeState.activeQuoteId;
+      const targetDraft = storeState.quotes[targetQuoteId] || storeState.draft;
+
+      // Synchronous duplicate-request lock per quote ID
+      if (inFlightQuoteRef.current[targetQuoteId]) return;
+
+      // Enforce explicit lifecycle rules:
+      // - 'new' only starts when idle or skipped
+      // - 'retry' only allowed after an error
+      // - 'regenerate' only allowed when ready and within generation quota
+      if (mode === 'new' && (targetDraft.aiStatus === 'ready' || targetDraft.aiStatus === 'generating')) {
+        return;
+      }
+      if (mode === 'retry' && targetDraft.aiStatus !== 'error') {
+        return;
+      }
+      if (
+        mode === 'regenerate' &&
+        (targetDraft.aiStatus !== 'ready' || (targetDraft.aiGenerationCount || 0) >= 5)
+      ) {
+        return;
+      }
+
+      inFlightQuoteRef.current[targetQuoteId] = true;
+      const nextRequestSeq = (requestSeqByQuoteRef.current[targetQuoteId] || 0) + 1;
+      requestSeqByQuoteRef.current[targetQuoteId] = nextRequestSeq;
+
+      const activeSide = aiSide;
+      const baseSpecs: AiCoinSpecs = {
+        productId: selectedProduct,
         productName: currentProduct.name,
         shape: selectedShape,
         shapeLabel: currentShape.label,
+        customShapeDescription: selectedShape === 'custom' ? customShapeDescription : undefined,
         size: displayDiameter,
         finish: selectedFinish,
         finishLabel: currentFinishLabel,
@@ -377,99 +738,267 @@ export const QuoteBuilderScreen: React.FC = () => {
         edgeStyle,
         edgeLabel: currentEdgeLabel,
         addons: selectedAddons,
-        unitName,
-        notes,
+        enamelColors,
+        coinText,
+        designNotes,
+        artworkStatus,
+        referenceFileName: artworkStatus === 'upload' ? uploadedFileName : undefined,
+        referenceArtworkDataUrl: artworkStatus === 'upload' ? referenceArtworkDataUrl : undefined,
         side: activeSide,
         tweakNote,
       };
 
-      setAiStatus('generating');
+      const persistedSpecsSnapshot: ConfirmedCoinSpecsSnapshot = {
+        productId: baseSpecs.productId,
+        productName: baseSpecs.productName,
+        shape: baseSpecs.shape,
+        shapeLabel: baseSpecs.shapeLabel,
+        customShapeDescription: baseSpecs.customShapeDescription,
+        size: baseSpecs.size,
+        finish: baseSpecs.finish,
+        finishLabel: baseSpecs.finishLabel,
+        relief: baseSpecs.relief,
+        edgeStyle: baseSpecs.edgeStyle,
+        edgeLabel: baseSpecs.edgeLabel,
+        addons: baseSpecs.addons,
+        enamelColors: baseSpecs.enamelColors,
+        coinText: baseSpecs.coinText,
+        designNotes: baseSpecs.designNotes,
+        artworkStatus: baseSpecs.artworkStatus,
+        referenceFileName: baseSpecs.referenceFileName,
+        side: 'front',
+        tweakNote: baseSpecs.tweakNote,
+      };
+
       setAiError(undefined);
-      updateDraft({ aiStatus: 'generating', aiDesignSide: activeSide });
+      updateQuoteById(targetQuoteId, {
+        aiStatus: 'generating',
+        aiDesignSide: activeSide,
+        aiBackError: undefined,
+      });
+
+      const endpoint =
+        (import.meta.env.VITE_AI_COIN_ENDPOINT as string | undefined) || '/api/generate-coin';
 
       try {
-        const endpoint =
-          (import.meta.env.VITE_AI_COIN_ENDPOINT as string | undefined) || '/api/generate-coin';
-
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(specsForRun),
+        // 1. Generate Front (Obverse) side and persist immediately
+        const frontResult = await requestCoinSide(endpoint, {
+          ...baseSpecs,
+          side: 'front',
         });
 
-        const data = (await response.json().catch(() => ({}))) as {
-          imageUrl?: string;
-          prompt?: string;
-          error?: string;
-        };
+        if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
 
-        if (!response.ok) {
-          throw new Error(data.error || `Groq API endpoint returned ${response.status}`);
+        const latestDraft = useQuoteStore.getState().quotes[targetQuoteId] || targetDraft;
+        const nextCount = (latestDraft.aiGenerationCount || 0) + 1;
+        const frontAssetId = `AST-${targetQuoteId}-${nextCount}-F`;
+        const backAssetId = `AST-${targetQuoteId}-${nextCount}-B`;
+
+        // 2. Generate matching Back (Reverse) side from exact same quote specs
+        try {
+          const backResult = await requestCoinSide(endpoint, {
+            ...baseSpecs,
+            side: 'back',
+          });
+
+          if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+
+          updateQuoteById(targetQuoteId, {
+            aiStatus: 'ready',
+            aiGeneratedImageUrl: frontResult.imageUrl,
+            aiFrontImageUrl: frontResult.imageUrl,
+            aiBackImageUrl: backResult.imageUrl,
+            aiAssetId: frontAssetId,
+            aiFrontAssetId: frontAssetId,
+            aiBackAssetId: backAssetId,
+            aiPrompt: frontResult.prompt,
+            aiFrontPrompt: frontResult.prompt,
+            aiBackPrompt: backResult.prompt,
+            aiBackError: undefined,
+            aiGenerationCount: nextCount,
+            generatedSpecKey: specKey,
+            confirmedSpecs: persistedSpecsSnapshot,
+          });
+        } catch (backErr) {
+          if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+          const backMsg =
+            backErr instanceof Error ? backErr.message : 'Unable to generate Back preview.';
+          // Preserve generated Front image even if Back request failed
+          updateQuoteById(targetQuoteId, {
+            aiStatus: 'ready',
+            aiGeneratedImageUrl: frontResult.imageUrl,
+            aiFrontImageUrl: frontResult.imageUrl,
+            aiAssetId: frontAssetId,
+            aiFrontAssetId: frontAssetId,
+            aiPrompt: frontResult.prompt,
+            aiFrontPrompt: frontResult.prompt,
+            aiBackError: backMsg,
+            aiGenerationCount: nextCount,
+            generatedSpecKey: specKey,
+            confirmedSpecs: persistedSpecsSnapshot,
+          });
         }
-        if (!data.imageUrl) {
-          throw new Error('No preview image was returned by Groq AI.');
-        }
-
-        const nextImageUrl = data.imageUrl;
-        const nextPrompt = data.prompt || buildCoinAiPrompt(specsForRun);
-
-        if (requestId !== aiRequestRef.current) return;
-
-        setAiImageUrl(nextImageUrl);
-        setAiPromptUsed(nextPrompt);
-        setAiStatus('ready');
-        setAiGenCount((c) => c + 1);
-        setGeneratedSpecKey(specKey);
-        updateDraft({
-          aiStatus: 'ready',
-          aiGeneratedImageUrl: nextImageUrl,
-          aiPrompt: nextPrompt,
-          generatedSpecKey: specKey,
-          aiDesignSide: activeSide,
-        });
       } catch (err) {
-        if (requestId !== aiRequestRef.current) return;
+        if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+        const promptFromErr = (err as { prompt?: string })?.prompt;
         const message = err instanceof Error ? err.message : 'Unable to generate AI coin preview.';
-        setAiError(message);
-        setAiStatus('error');
-        updateDraft({ aiStatus: 'error' });
+        if (useQuoteStore.getState().activeQuoteId === targetQuoteId) {
+          setAiError(message);
+        }
+        updateQuoteById(targetQuoteId, {
+          aiStatus: 'error',
+          ...(promptFromErr ? { aiPrompt: promptFromErr } : {}),
+        });
+      } finally {
+        inFlightQuoteRef.current[targetQuoteId] = false;
       }
     },
     [
       aiSide,
+      artworkStatus,
+      coinText,
+      currentEdgeLabel,
+      currentFinishLabel,
       currentProduct.name,
       currentShape.label,
-      currentFinishLabel,
-      currentEdgeLabel,
+      customShapeDescription,
+      designNotes,
       displayDiameter,
       edgeStyle,
-      notes,
+      enamelColors,
+      referenceArtworkDataUrl,
       relief,
+      requestCoinSide,
       selectedAddons,
       selectedFinish,
+      selectedProduct,
       selectedShape,
       specKey,
-      unitName,
-      updateDraft,
+      updateQuoteById,
+      uploadedFileName,
+      validationIssues.length,
     ]
   );
 
+  // Explicit single-side recovery when Front is ready and Back is missing or failed; never mutates Front
+  const handleRetryBack = useCallback(async () => {
+    if (validationIssues.length > 0) return;
+
+    const storeState = useQuoteStore.getState();
+    const targetQuoteId = storeState.activeQuoteId;
+    const targetDraft = storeState.quotes[targetQuoteId] || storeState.draft;
+
+    if (inFlightQuoteRef.current[targetQuoteId]) return;
+    if (targetDraft.aiStatus !== 'ready' || isSupportedStaticImageUrl(targetDraft.aiBackImageUrl)) {
+      return;
+    }
+
+    inFlightQuoteRef.current[targetQuoteId] = true;
+    const nextRequestSeq = (requestSeqByQuoteRef.current[targetQuoteId] || 0) + 1;
+    requestSeqByQuoteRef.current[targetQuoteId] = nextRequestSeq;
+    setIsBackGenerating(true);
+    updateQuoteById(targetQuoteId, { aiBackError: undefined });
+
+    const endpoint =
+      (import.meta.env.VITE_AI_COIN_ENDPOINT as string | undefined) || '/api/generate-coin';
+
+    const specsForBack: AiCoinSpecs = {
+      ...(targetDraft.confirmedSpecs || {
+        productId: selectedProduct,
+        productName: currentProduct.name,
+        shape: selectedShape,
+        shapeLabel: currentShape.label,
+        customShapeDescription: selectedShape === 'custom' ? customShapeDescription : undefined,
+        size: displayDiameter,
+        finish: selectedFinish,
+        finishLabel: currentFinishLabel,
+        relief,
+        edgeStyle,
+        edgeLabel: currentEdgeLabel,
+        addons: selectedAddons,
+        enamelColors,
+        coinText,
+        designNotes,
+        artworkStatus,
+        referenceFileName: artworkStatus === 'upload' ? uploadedFileName : undefined,
+      }),
+      referenceArtworkDataUrl: artworkStatus === 'upload' ? referenceArtworkDataUrl : undefined,
+      side: 'back',
+    };
+
+    try {
+      const backResult = await requestCoinSide(endpoint, specsForBack);
+      if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+
+      const latestDraft = useQuoteStore.getState().quotes[targetQuoteId] || targetDraft;
+      const genIndex = Math.max(1, latestDraft.aiGenerationCount || 1);
+      updateQuoteById(targetQuoteId, {
+        aiBackImageUrl: backResult.imageUrl,
+        aiBackAssetId: `AST-${targetQuoteId}-${genIndex}-B`,
+        aiBackPrompt: backResult.prompt,
+        aiBackError: undefined,
+      });
+    } catch (err) {
+      if (requestSeqByQuoteRef.current[targetQuoteId] !== nextRequestSeq) return;
+      const message = err instanceof Error ? err.message : 'Unable to generate Back preview.';
+      updateQuoteById(targetQuoteId, { aiBackError: message });
+    } finally {
+      inFlightQuoteRef.current[targetQuoteId] = false;
+      if (useQuoteStore.getState().activeQuoteId === targetQuoteId) {
+        setIsBackGenerating(false);
+      }
+    }
+  }, [
+    artworkStatus,
+    coinText,
+    currentEdgeLabel,
+    currentFinishLabel,
+    currentProduct.name,
+    currentShape.label,
+    customShapeDescription,
+    designNotes,
+    displayDiameter,
+    edgeStyle,
+    enamelColors,
+    referenceArtworkDataUrl,
+    relief,
+    requestCoinSide,
+    selectedAddons,
+    selectedFinish,
+    selectedProduct,
+    selectedShape,
+    updateQuoteById,
+    uploadedFileName,
+    validationIssues.length,
+  ]);
+
   const handleSkipAi = () => {
-    aiRequestRef.current += 1;
-    setAiStatus('skipped');
+    inFlightQuoteRef.current[activeQuoteId] = false;
+    requestSeqByQuoteRef.current[activeQuoteId] =
+      (requestSeqByQuoteRef.current[activeQuoteId] || 0) + 1;
+    setAiError(undefined);
     updateDraft({ aiStatus: 'skipped' });
   };
 
+  // Switching Front/Back view only toggles the display view for the current saved preview; never triggers AI generation or alters saved specs.
   const handleChangeAiSide = (side: 'front' | 'back') => {
     setAiSide(side);
-    triggerAiGeneration(undefined, side);
+    updateDraft({ aiDesignSide: side });
   };
 
-  useEffect(() => {
-    if (step === 4 && (aiStatus === 'idle' || (aiStatus === 'ready' && generatedSpecKey !== specKey))) {
-      triggerAiGeneration();
-    }
-  }, [step, specKey, aiStatus, generatedSpecKey, triggerAiGeneration]);
+  const handleStartFreshQuote = () => {
+    startNewQuote();
+    setStep(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSwitchQuote = (quoteId: string) => {
+    if (!quoteId || quoteId === activeQuoteId) return;
+    selectQuote(quoteId);
+  };
+
+  const specsOutdated =
+    aiStatus === 'ready' && Boolean(generatedSpecKey) && generatedSpecKey !== specKey;
 
   const isSubmitBlocked = step === 4 && aiStatus !== 'ready' && aiStatus !== 'skipped';
 
@@ -519,6 +1048,7 @@ export const QuoteBuilderScreen: React.FC = () => {
       // Scroll to top when moving to next step
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
+      markQuoteSubmitted();
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -534,9 +1064,11 @@ export const QuoteBuilderScreen: React.FC = () => {
   };
 
   const toggleAddon = (id: string) => {
-    setSelectedAddons((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setSelectedAddons((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      updateDraft({ addons: next });
+      return next;
+    });
   };
 
   // -------------------------------------------------------------------------
@@ -558,7 +1090,7 @@ export const QuoteBuilderScreen: React.FC = () => {
               Request Received!
             </h1>
             <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] max-w-[340px] mx-auto">
-              Reference: <strong className="text-[#1B1C16]">FC-2026-9042</strong>. Our art department will review your specifications and email your 3D digital proof to{' '}
+              Reference: <strong className="text-[#1B1C16]">{activeQuoteId}</strong>. Our art department will review your specifications and email your 3D digital proof to{' '}
               <span className="text-[#1B1C16] font-medium">{email}</span> within 24 hours.
             </p>
           </div>
@@ -589,16 +1121,27 @@ export const QuoteBuilderScreen: React.FC = () => {
               <span>Standard delivery: 12–15 business days following proof approval.</span>
             </div>
 
-            {aiStatus === 'ready' && aiImageUrl && (
+            {aiStatus === 'ready' && aiFrontImageUrl && isSupportedStaticImageUrl(aiFrontImageUrl) && (
               <div className="flex items-center gap-[10px] border border-[#D9DCC8] bg-[#FAF9F5] p-[8px] rounded-[6px]">
-                <img
-                  src={aiImageUrl}
-                  alt="Attached AI Coin Concept"
-                  className="w-[46px] h-[46px] rounded-[4px] object-contain border border-[#D9DCC8] bg-white shrink-0"
-                />
+                <div className="flex items-center gap-[4px] shrink-0">
+                  <img
+                    src={aiFrontImageUrl}
+                    alt="Attached AI Coin Front"
+                    className="w-[46px] h-[46px] rounded-[4px] object-contain border border-[#D9DCC8] bg-white shrink-0"
+                  />
+                  {aiBackImageUrl && isSupportedStaticImageUrl(aiBackImageUrl) && (
+                    <img
+                      src={aiBackImageUrl}
+                      alt="Attached AI Coin Back"
+                      className="w-[46px] h-[46px] rounded-[4px] object-contain border border-[#D9DCC8] bg-white shrink-0"
+                    />
+                  )}
+                </div>
                 <div className="min-w-0">
                   <div className="font-display text-[11px] uppercase font-bold text-[#1B1C16]">
-                    AI Concept Attached ({aiSide} side)
+                    {aiBackImageUrl && isSupportedStaticImageUrl(aiBackImageUrl)
+                      ? 'AI Concept Attached (Front & Back)'
+                      : 'AI Concept Attached (Front)'}
                   </div>
                   <div className="font-sans text-[11px] text-[#5E6350] truncate">
                     {currentShape.label} · {displayDiameter} in · {currentFinishLabel}
@@ -620,18 +1163,7 @@ export const QuoteBuilderScreen: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => {
-                aiRequestRef.current += 1;
-                setIsSubmitted(false);
-                setAiStatus('idle');
-                setAiImageUrl(undefined);
-                setAiPromptUsed(undefined);
-                setAiError(undefined);
-                setAiGenCount(0);
-                setGeneratedSpecKey('');
-                updateDraft({ aiStatus: 'idle', aiGeneratedImageUrl: undefined, aiPrompt: undefined });
-                setStep(1);
-              }}
+              onClick={handleStartFreshQuote}
               className="w-full h-[44px] bg-white border border-[#D9DCC8] text-[#1B1C16] font-sans text-[13px] font-semibold rounded-[6px] hover:bg-[#F4F3EA] transition-all"
             >
               Start Another Quote
@@ -649,6 +1181,47 @@ export const QuoteBuilderScreen: React.FC = () => {
     <div className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
       {/* Content area: Padding 16px 12px 0, 16px gap */}
       <div className="px-[12px] pt-[16px] pb-[20px] flex flex-col gap-[16px] w-full">
+        {/* Quote Scope Header (Quote ID + Switcher + New Quote) */}
+        <div className="flex flex-wrap items-center justify-between gap-[6px] bg-white border border-[#D9DCC8] rounded-[8px] px-[10px] py-[6px]">
+          <div className="flex items-center gap-[6px] min-w-0">
+            <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#4A5A1E]">
+              {activeQuoteId}
+            </span>
+            {aiStatus === 'ready' && aiImageUrl && (
+              <span className="px-[6px] py-[1px] rounded-[4px] bg-[#E7ECD2] text-[#3D4C11] font-sans text-[10px] font-semibold">
+                Preview Saved
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-[6px]">
+            {Object.keys(quotes).length > 1 && (
+              <select
+                aria-label="Switch saved quote"
+                value={activeQuoteId}
+                onChange={(e) => handleSwitchQuote(e.target.value)}
+                className="h-[26px] max-w-[140px] px-[6px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[5px] font-sans text-[11px] text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+              >
+                {Object.values(quotes)
+                  .slice()
+                  .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+                  .map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.id}
+                      {q.aiGeneratedImageUrl ? ' (Preview)' : ''}
+                    </option>
+                  ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={handleStartFreshQuote}
+              className="h-[26px] px-[8px] rounded-[5px] bg-[#F4F3EA] border border-[#C9CDB4] text-[#1B1C16] font-display text-[10px] uppercase font-bold hover:bg-[#E7ECD2] transition-colors cursor-pointer"
+            >
+              + New Quote
+            </button>
+          </div>
+        </div>
+
         {/* Progress block */}
         <div className="flex flex-col w-full">
           <div className="flex items-center justify-between text-[12px] text-[#5E6350] font-sans">
@@ -687,7 +1260,7 @@ export const QuoteBuilderScreen: React.FC = () => {
                   <button
                     key={prod.id}
                     type="button"
-                    onClick={() => setSelectedProduct(prod.id)}
+                    onClick={() => handleSelectProduct(prod.id)}
                     className={`relative p-[12px] rounded-[10px] text-left flex flex-col justify-between min-h-[110px] transition-all select-none ${
                       isSelected
                         ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
@@ -778,6 +1351,24 @@ export const QuoteBuilderScreen: React.FC = () => {
                   );
                 })}
               </div>
+              {selectedShape === 'custom' && (
+                <div className="flex flex-col gap-[4px] bg-white border border-[#C9CDB4] rounded-[8px] p-[10px]">
+                  <label
+                    htmlFor="custom-shape-desc"
+                    className="font-sans text-[11px] font-semibold uppercase tracking-wider text-[#3A3D2E]"
+                  >
+                    Describe Custom Cutout Shape
+                  </label>
+                  <input
+                    id="custom-shape-desc"
+                    type="text"
+                    value={customShapeDescription}
+                    onChange={(e) => handleCustomShapeChange(e.target.value)}
+                    placeholder="e.g. Maltese cross, hexagon, state outline"
+                    className="h-[38px] px-[10px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[6px] text-[13px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+                  />
+                </div>
+              )}
             </div>
 
             {/* DIAMETER Section */}
@@ -886,7 +1477,7 @@ export const QuoteBuilderScreen: React.FC = () => {
                     <Chip
                       key={f.value}
                       active={isSelected}
-                      onClick={() => setSelectedFinish(f.value)}
+                      onClick={() => handleSelectFinish(f.value)}
                     >
                       {f.label}
                     </Chip>
@@ -923,7 +1514,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setArtworkStatus(opt.id)}
+                      onClick={() => {
+                        setArtworkStatus(opt.id);
+                        updateDraft({ artworkStatus: opt.id });
+                      }}
                       className={`p-[12px] rounded-[8px] text-left transition-all ${
                         isSelected
                           ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
@@ -957,38 +1551,151 @@ export const QuoteBuilderScreen: React.FC = () => {
                 <div className="mt-1 border-2 border-dashed border-[#C9CDB4] rounded-[8px] bg-white p-[14px] flex flex-col items-center justify-center text-center gap-[6px]">
                   <UploadCloud className="w-[28px] h-[28px] text-[#4A5A1E]" />
                   <div className="font-sans text-[13px] font-semibold text-[#1B1C16]">
-                    Upload logos, patch graphics, or sketches
+                    Upload reference logo, badge, or sketch
                   </div>
                   <div className="font-sans text-[11px] text-[#5E6350]">
-                    PNG, SVG, AI, EPS, JPG, PDF · Max 25MB
+                    Static PNG, JPG, or WebP · Max 4MB
                   </div>
-                  {hasUploadedFile ? (
-                    <div className="flex items-center justify-between w-full max-w-[280px] bg-[#E7ECD2] border border-[#C9CDB4] px-[10px] py-[6px] rounded-[6px] mt-2">
-                      <div className="flex items-center gap-[8px] truncate">
-                        <FileText className="w-[14px] h-[14px] text-[#4A5A1E] shrink-0" />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleReferenceFileChange}
+                    className="hidden"
+                    id="reference-artwork-upload"
+                  />
+                  {uploadedFileName && referenceArtworkDataUrl ? (
+                    <div className="flex items-center justify-between w-full max-w-[300px] bg-[#E7ECD2] border border-[#C9CDB4] px-[10px] py-[6px] rounded-[6px] mt-2 gap-[8px]">
+                      <div className="flex items-center gap-[8px] min-w-0">
+                        <img
+                          src={referenceArtworkDataUrl}
+                          alt="Uploaded reference preview"
+                          className="w-[28px] h-[28px] rounded-[4px] object-cover border border-[#C9CDB4] bg-white shrink-0"
+                        />
                         <span className="font-sans text-[12px] font-medium text-[#1B1C16] truncate">
-                          hcso_crest_patch_v2.ai
+                          {uploadedFileName}
                         </span>
                       </div>
                       <button
                         type="button"
-                        onClick={() => setHasUploadedFile(false)}
+                        onClick={handleRemoveReferenceFile}
                         className="font-sans text-[11px] text-[#5E6350] hover:text-[#B3262E] ml-2 shrink-0 underline"
                       >
                         Remove
                       </button>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setHasUploadedFile(true)}
-                      className="mt-2 px-3 py-1 bg-[#4A5A1E] text-white rounded-[4px] font-sans text-[11px] font-medium"
+                    <label
+                      htmlFor="reference-artwork-upload"
+                      className="mt-2 px-3 py-1.5 bg-[#4A5A1E] text-white rounded-[4px] font-sans text-[11px] font-medium cursor-pointer hover:bg-[#3D4C11] transition-colors"
                     >
-                      Attach Sample Vector File
-                    </button>
+                      Choose Reference Image
+                    </label>
+                  )}
+                  {uploadError && (
+                    <p className="font-sans text-[11px] text-[#B3262E] mt-1">{uploadError}</p>
                   )}
                 </div>
               )}
+            </div>
+
+            {/* EXACT COIN TEXT & DESIGN DESCRIPTION */}
+            <div className="flex flex-col gap-[10px] bg-white border border-[#D9DCC8] rounded-[8px] p-[12px]">
+              <div className="flex flex-col gap-[4px]">
+                <label
+                  htmlFor="coin-exact-text"
+                  className="font-display font-semibold text-[13px] uppercase tracking-[0.06em] text-[#3A3D2E]"
+                >
+                  Exact Coin Text / Lettering (Optional)
+                </label>
+                <input
+                  id="coin-exact-text"
+                  type="text"
+                  value={coinText}
+                  onChange={(e) => {
+                    setCoinText(e.target.value);
+                    updateDraft({ coinText: e.target.value });
+                  }}
+                  placeholder="Exact spelling only, or leave blank for no text"
+                  className="h-[38px] px-[10px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[6px] text-[13px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-[4px]">
+                <label
+                  htmlFor="coin-design-notes"
+                  className="font-display font-semibold text-[13px] uppercase tracking-[0.06em] text-[#3A3D2E]"
+                >
+                  Center Emblem / Design Details (Optional)
+                </label>
+                <textarea
+                  id="coin-design-notes"
+                  rows={2}
+                  value={designNotes}
+                  onChange={(e) => {
+                    setDesignNotes(e.target.value);
+                    updateDraft({ designNotes: e.target.value });
+                  }}
+                  placeholder="Describe only the symbols or emblem you want shown..."
+                  className="px-[10px] py-[7px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[6px] text-[13px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E] resize-none"
+                />
+              </div>
+            </div>
+
+            {/* ENAMEL COLORS */}
+            <div className="flex flex-col gap-[8px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+                  Enamel Colors
+                </span>
+                <span className="font-sans text-[11px] text-[#5E6350]">
+                  {enamelColors.length === 0 ? 'Default: All Metal' : `${enamelColors.length} selected`}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-[8px]">
+                {enamelColorPresets.map((color) => (
+                  <Chip
+                    key={color}
+                    active={enamelColors.includes(color)}
+                    onClick={() => handleToggleColor(color)}
+                  >
+                    {color}
+                  </Chip>
+                ))}
+                {enamelColors
+                  .filter((c) => !enamelColorPresets.includes(c))
+                  .map((customColor) => (
+                    <Chip
+                      key={customColor}
+                      active
+                      onClick={() => handleToggleColor(customColor)}
+                    >
+                      {customColor}
+                    </Chip>
+                  ))}
+              </div>
+              <div className="flex items-center gap-[6px]">
+                <input
+                  type="text"
+                  value={customColorInput}
+                  onChange={(e) => setCustomColorInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomColor();
+                    }
+                  }}
+                  placeholder="Add custom enamel color (e.g. Burnt Orange)"
+                  className="flex-1 min-w-0 h-[36px] px-[10px] bg-white border border-[#D9DCC8] rounded-[6px] text-[12px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomColor}
+                  className="h-[36px] px-[12px] bg-[#E7ECD2] border border-[#C9CDB4] text-[#3D4C11] font-display text-[11px] uppercase font-bold rounded-[6px] hover:bg-[#dce4bd] transition-colors shrink-0 cursor-pointer"
+                >
+                  Add Color
+                </button>
+              </div>
             </div>
 
             {/* RELIEF / DIMENSION */}
@@ -999,7 +1706,10 @@ export const QuoteBuilderScreen: React.FC = () => {
               <div className="grid grid-cols-2 gap-[8px]">
                 <button
                   type="button"
-                  onClick={() => setRelief('2d')}
+                  onClick={() => {
+                    setRelief('2d');
+                    updateDraft({ relief: '2d' });
+                  }}
                   className={`p-[10px] rounded-[8px] text-left transition-all ${
                     relief === '2d'
                       ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
@@ -1016,7 +1726,10 @@ export const QuoteBuilderScreen: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setRelief('3d')}
+                  onClick={() => {
+                    setRelief('3d');
+                    updateDraft({ relief: '3d' });
+                  }}
                   className={`p-[10px] rounded-[8px] text-left relative transition-all ${
                     relief === '3d'
                       ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
@@ -1048,7 +1761,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                     <Chip
                       key={e.value}
                       active={isSelected}
-                      onClick={() => setEdgeStyle(e.value)}
+                      onClick={() => {
+                        setEdgeStyle(e.value);
+                        updateDraft({ edgeStyle: e.value });
+                      }}
                     >
                       {e.label}
                     </Chip>
@@ -1113,12 +1829,25 @@ export const QuoteBuilderScreen: React.FC = () => {
             {/* AI Coin Preview Card (Option B) */}
             <AiCoinPreviewCard
               specs={aiSpecs}
+              confirmedSpecs={confirmedSpecsSnapshot}
+              validationIssues={validationIssues}
               status={aiStatus}
               imageUrl={aiImageUrl}
+              frontImageUrl={aiFrontImageUrl}
+              backImageUrl={aiBackImageUrl}
+              assetId={aiAssetId}
+              frontAssetId={aiFrontAssetId}
+              backAssetId={aiBackAssetId}
               promptUsed={aiPromptUsed}
+              frontPromptUsed={aiFrontPromptUsed}
+              backPromptUsed={aiBackPromptUsed}
               errorMessage={aiError}
+              backErrorMessage={aiBackError}
+              isBackGenerating={isBackGenerating}
+              specsOutdated={specsOutdated}
               generationCount={aiGenCount}
               onGenerate={triggerAiGeneration}
+              onRetryBack={handleRetryBack}
               onSkip={handleSkipAi}
               onChangeSide={handleChangeAiSide}
             />
@@ -1209,7 +1938,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                 <input
                   type="text"
                   value={unitName}
-                  onChange={(e) => setUnitName(e.target.value)}
+                  onChange={(e) => {
+                    setUnitName(e.target.value);
+                    updateDraft({ agencyName: e.target.value });
+                  }}
                   className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
                   placeholder="e.g. Hillsborough County Sheriff's Office"
                 />
@@ -1223,7 +1955,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                   <input
                     type="text"
                     value={contactName}
-                    onChange={(e) => setContactName(e.target.value)}
+                    onChange={(e) => {
+                      setContactName(e.target.value);
+                      updateDraft({ contactName: e.target.value });
+                    }}
                     className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="Sgt. J. Miller"
                   />
@@ -1236,7 +1971,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      updateDraft({ contactEmail: e.target.value });
+                    }}
                     className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="officer@agency.gov"
                   />
@@ -1251,7 +1989,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                   <input
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      updateDraft({ contactPhone: e.target.value });
+                    }}
                     className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="(813) 247-8200"
                   />
@@ -1264,7 +2005,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                   <input
                     type="text"
                     value={deadline}
-                    onChange={(e) => setDeadline(e.target.value)}
+                    onChange={(e) => {
+                      setDeadline(e.target.value);
+                      updateDraft({ deadline: e.target.value });
+                    }}
                     className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="Oct 12"
                   />
@@ -1278,7 +2022,10 @@ export const QuoteBuilderScreen: React.FC = () => {
                 <textarea
                   rows={2}
                   value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                    updateDraft({ notes: e.target.value });
+                  }}
                   className="px-3 py-2 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E] resize-none"
                   placeholder="Need sharp 3D relief on the star and cross..."
                 />

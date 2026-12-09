@@ -1,12 +1,12 @@
 import { defineConfig, loadEnv, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { createGroqCoinMiddleware } from './server/groqCoinService.mjs';
+import { createCloudflareCoinMiddleware } from './server/cloudflareCoinService.mjs';
 
-function groqCoinApiPlugin(env: Record<string, string>): Plugin {
-  const middleware = createGroqCoinMiddleware({ ...process.env, ...env });
+function cloudflareCoinApiPlugin(env: Record<string, string>): Plugin {
+  const middleware = createCloudflareCoinMiddleware({ ...process.env, ...env });
   return {
-    name: 'groq-coin-api',
+    name: 'cloudflare-coin-api',
     configureServer(server) {
       server.middlewares.use(middleware);
     },
@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
-    plugins: [react(), groqCoinApiPlugin(env)],
+    plugins: [react(), cloudflareCoinApiPlugin(env)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
