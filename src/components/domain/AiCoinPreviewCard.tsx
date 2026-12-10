@@ -282,24 +282,23 @@ export const AiCoinPreviewCard: React.FC<AiCoinPreviewCardProps> = ({
 
       {/* IDLE STATE */}
       {!hasBlockingIssues && status === 'idle' && (
-        <div className="rounded-[8px] border border-dashed border-[#C9CDB4] bg-[#FAF9F5] p-[14px] flex flex-col items-center text-center gap-[10px]">
-          <p className="font-sans text-[12px] text-[#5E6350]">
+        <div className="rounded-[10px] border border-dashed border-[#C9CDB4] bg-[#FAF9F5] p-[14px] flex flex-col items-center text-center gap-[10px]">
+          <p className="font-sans text-[11.5px] leading-[16px] text-[#5E6350] max-w-[260px]">
             Generate a still photorealistic coin preview from your confirmed specifications.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-[8px]">
+          <div className="flex flex-col gap-[8px] w-full">
             <button
               type="button"
               disabled={isGenerating}
               onClick={() => onGenerate(tweakNote, 'new')}
-              className="h-[36px] px-[14px] bg-[#4A5A1E] text-white font-display font-semibold text-[12px] uppercase tracking-[0.06em] rounded-[6px] hover:bg-[#3D4C11] transition-colors inline-flex items-center gap-[6px] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full h-[42px] bg-[#4A5A1E] text-white font-display font-bold text-[12px] uppercase tracking-[0.08em] rounded-[8px] hover:bg-[#3D4C11] transition-colors flex items-center justify-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Sparkles className="w-[14px] h-[14px]" />
-              <span>Generate Coin Preview</span>
+              Generate Coin Preview
             </button>
             <button
               type="button"
               onClick={onSkip}
-              className="h-[36px] px-[12px] bg-white border border-[#D9DCC8] text-[#5E6350] font-sans text-[11.5px] font-medium rounded-[6px] hover:text-[#1B1C16] transition-colors cursor-pointer"
+              className="w-full h-[42px] bg-white border border-[#D9DCC8] text-[#1B1C16] font-display font-bold text-[12px] uppercase tracking-[0.08em] rounded-[8px] hover:bg-[#F4F3EA] transition-colors flex items-center justify-center cursor-pointer"
             >
               Skip (Artist Design Free)
             </button>

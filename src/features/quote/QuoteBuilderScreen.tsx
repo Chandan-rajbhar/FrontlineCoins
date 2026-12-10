@@ -4,7 +4,6 @@ import {
   Shield,
   UploadCloud,
   Check,
-  CheckCircle2,
   Layers,
   Award,
   CircleDot,
@@ -258,12 +257,10 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
   // Quote store (quote-scoped persistent state across quotes & previews)
   const {
     activeQuoteId,
-    quotes,
     draft,
     updateDraft,
     updateQuoteById,
     startNewQuote,
-    selectQuote,
     markQuoteSubmitted,
   } = useQuoteStore();
 
@@ -416,7 +413,6 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
   const aiAssetId = draft.aiAssetId;
   const aiPromptUsed = draft.aiPrompt;
   const aiGenCount = draft.aiGenerationCount || 0;
-  const generatedSpecKey = draft.generatedSpecKey || '';
   const confirmedSpecsSnapshot: AiCoinSpecs | null = draft.confirmedSpecs
     ? {
         ...draft.confirmedSpecs,
@@ -1057,26 +1053,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
     scrollQuoteToTop();
   };
 
-  const handleSwitchQuote = (quoteId: string) => {
-    if (!quoteId || quoteId === activeQuoteId) return;
-    selectQuote(quoteId);
-  };
-
-  const specsOutdated =
-    aiStatus === 'ready' && Boolean(generatedSpecKey) && generatedSpecKey !== specKey;
-
   const isSubmitBlocked = step === 4 && aiStatus !== 'ready' && aiStatus !== 'skipped';
-
-  const stepName =
-    step === 1
-      ? 'Product type'
-      : step === 2
-      ? 'Size and quantity'
-      : step === 3
-      ? 'Artwork & plating'
-      : 'Review & submit';
-
-  const progressPercent = (step / 4) * 100;
 
   // Calculate pricing
   const baseRate =
@@ -1260,74 +1237,15 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
           webMode ? 'px-[12px] sm:px-[4px] pt-[16px] pb-[24px]' : 'px-[12px] pt-[16px] pb-[20px]'
         }`}
       >
-        {/* Quote Scope Header (Quote ID + Switcher + New Quote) */}
-        <div className="flex flex-wrap items-center justify-between gap-[6px] bg-white border border-[#D9DCC8] rounded-[8px] px-[10px] py-[6px]">
-          <div className="flex items-center gap-[6px] min-w-0">
-            <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[#4A5A1E]">
-              {activeQuoteId}
-            </span>
-            {aiStatus === 'ready' && aiImageUrl && (
-              <span className="px-[6px] py-[1px] rounded-[4px] bg-[#E7ECD2] text-[#3D4C11] font-sans text-[10px] font-semibold">
-                Preview Saved
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-[6px]">
-            {Object.keys(quotes).length > 1 && (
-              <select
-                aria-label="Switch saved quote"
-                value={activeQuoteId}
-                onChange={(e) => handleSwitchQuote(e.target.value)}
-                className="h-[26px] max-w-[140px] px-[6px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[5px] font-sans text-[11px] text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
-              >
-                {Object.values(quotes)
-                  .slice()
-                  .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
-                  .map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.id}
-                      {q.aiGeneratedImageUrl ? ' (Preview)' : ''}
-                    </option>
-                  ))}
-              </select>
-            )}
-            <button
-              type="button"
-              onClick={handleStartFreshQuote}
-              className="h-[26px] px-[8px] rounded-[5px] bg-[#F4F3EA] border border-[#C9CDB4] text-[#1B1C16] font-display text-[10px] uppercase font-bold hover:bg-[#E7ECD2] transition-colors cursor-pointer"
-            >
-              + New Quote
-            </button>
-          </div>
-        </div>
-
-        {/* Progress block */}
-        <div className="flex flex-col w-full">
-          <div className="flex items-center justify-between text-[12px] text-[#5E6350] font-sans">
-            <span className="font-medium">Step {step} of 4</span>
-            <span className="text-[#3A3D2E] font-semibold">{stepName}</span>
-          </div>
-          {/* 6px track #D9DCC8 radius 3 with an olive fill */}
-          <div className="w-full h-[6px] bg-[#D9DCC8] rounded-[3px] overflow-hidden mt-[6px]">
-            <div
-              className="h-full bg-[#4A5A1E] rounded-[3px] transition-all duration-300"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </div>
-
         {/* ================================================================= */}
         {/* STEP 1: PRODUCT TYPE */}
         {/* ================================================================= */}
         {step === 1 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             <div>
-              <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
+              <h1 className="font-display font-bold text-[20px] leading-[24px] uppercase tracking-[0.02em] text-[#1B1C16]">
                 Choose Product
               </h1>
-              <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
-                Select the tactical or commemorative item to build and quote.
-              </p>
             </div>
 
             {/* Product Grid */}
@@ -1340,9 +1258,9 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     key={prod.id}
                     type="button"
                     onClick={() => handleSelectProduct(prod.id)}
-                    className={`relative p-[12px] rounded-[10px] text-left flex flex-col justify-between min-h-[110px] transition-all select-none ${
+                    className={`relative p-[12px] rounded-[10px] text-left flex flex-col justify-between min-h-[104px] transition-all select-none ${
                       isSelected
-                        ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                        ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                         : 'bg-white border border-[#D9DCC8] hover:border-[#4A5A1E]/50'
                     }`}
                   >
@@ -1358,29 +1276,21 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                           isSelected ? 'bg-[#4A5A1E] text-white' : 'bg-[#F4F3EA] text-[#4A5A1E]'
                         }`}
                       >
-                        <IconComponent className="w-[16px] h-[16px]" />
+                        <IconComponent className="w-[15px] h-[15px]" />
                       </div>
                     </div>
 
                     <div>
-                      <div className="font-display font-semibold text-[14px] leading-[18px] text-[#1B1C16] uppercase">
+                      <div className="font-display font-bold text-[12.5px] leading-[16px] tracking-[0.04em] text-[#1B1C16] uppercase">
                         {prod.name}
                       </div>
-                      <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-1 line-clamp-2">
+                      <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-[2px] line-clamp-2">
                         {prod.headline}
                       </div>
                     </div>
                   </button>
                 );
               })}
-            </div>
-
-            {/* Guarantee Note */}
-            <div className="flex items-center gap-[10px] p-[12px] rounded-[8px] bg-white border border-[#D9DCC8]">
-              <Shield className="w-[20px] h-[20px] text-[#4A5A1E] shrink-0" />
-              <div className="font-sans text-[12px] leading-[16px] text-[#5E6350]">
-                <strong className="text-[#1B1C16]">Law enforcement & military vendor:</strong> Free design services and zero mold charges across all custom product categories.
-              </div>
             </div>
           </div>
         )}
@@ -1391,36 +1301,43 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
         {step === 2 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             {/* Title: Dynamic based on product */}
-            <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
+            <h1 className="font-display font-bold text-[20px] leading-[24px] uppercase tracking-[0.02em] text-[#1B1C16]">
               {currentProduct.id === 'challenge-coin' ? 'Challenge coin' : currentProduct.name}
             </h1>
 
             {/* SHAPE Section */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Shape
               </span>
-              <div className={`grid gap-[8px] ${webMode ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3'}`}>
-                {shapeOptions.map((opt) => {
+              <div className={`grid gap-[8px] ${webMode ? 'grid-cols-6 sm:grid-cols-5' : 'grid-cols-6'}`}>
+                {shapeOptions.map((opt, idx) => {
                   const isSelected = selectedShape === opt.value;
+                  const colSpanClass = webMode
+                    ? idx < 3
+                      ? 'col-span-2 sm:col-span-1'
+                      : 'col-span-3 sm:col-span-1'
+                    : idx < 3
+                    ? 'col-span-2'
+                    : 'col-span-3';
                   return (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => handleSelectShape(opt.value)}
-                      className={`p-[10px] rounded-[8px] flex flex-col items-center justify-center text-center gap-[5px] transition-all select-none ${
+                      className={`${colSpanClass} px-[8px] py-[12px] rounded-[10px] flex flex-col items-center justify-center text-center gap-[5px] transition-all select-none ${
                         isSelected
-                          ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                          ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                           : 'bg-white border border-[#D9DCC8] hover:border-[#4A5A1E]/50'
                       }`}
                     >
                       <ShapeOutlineSvg
                         shape={opt.value}
-                        className={`w-[28px] h-[28px] ${
+                        className={`w-[18px] h-[18px] ${
                           isSelected ? 'text-[#4A5A1E]' : 'text-[#5E6350]'
                         }`}
                       />
-                      <span className="font-display font-semibold text-[13px] leading-[16px] uppercase text-[#1B1C16]">
+                      <span className="font-display font-bold text-[12px] leading-[14px] tracking-[0.04em] uppercase text-[#1B1C16]">
                         {opt.label}
                       </span>
                       <span className="font-sans text-[10.5px] leading-[13px] text-[#5E6350]">
@@ -1431,10 +1348,10 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                 })}
               </div>
               {selectedShape === 'custom' && (
-                <div className="flex flex-col gap-[4px] bg-white border border-[#C9CDB4] rounded-[8px] p-[10px]">
+                <div className="flex flex-col gap-[5px] bg-white border border-[#D9DCC8] rounded-[10px] p-[12px]">
                   <label
                     htmlFor="custom-shape-desc"
-                    className="font-sans text-[11px] font-semibold uppercase tracking-wider text-[#3A3D2E]"
+                    className="font-display font-bold text-[11px] uppercase tracking-[0.06em] text-[#1B1C16]"
                   >
                     Describe Custom Cutout Shape
                   </label>
@@ -1444,7 +1361,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     value={customShapeDescription}
                     onChange={(e) => handleCustomShapeChange(e.target.value)}
                     placeholder="e.g. Maltese cross, hexagon, state outline"
-                    className="h-[38px] px-[10px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[6px] text-[13px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+                    className="h-[38px] px-[12px] bg-[#FAF9F5]/60 border border-[#D9DCC8] rounded-[8px] text-[12px] font-sans text-[#1B1C16] placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                   />
                 </div>
               )}
@@ -1452,10 +1369,10 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
 
             {/* DIAMETER Section */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 {selectedShape === 'round' ? 'Diameter' : 'Size / Length'}
               </span>
-              <div className={`grid gap-[8px] ${webMode ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
+              <div className={`grid gap-[10px] ${webMode ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
                 {activeSizeOptions.map((opt) => {
                   const isSelected = selectedDiameter === opt.value;
                   return (
@@ -1463,16 +1380,16 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       key={opt.value}
                       type="button"
                       onClick={() => handleSelectDiameter(opt.value)}
-                      className={`h-[68px] px-[12px] py-[10px] rounded-[8px] flex flex-col justify-center text-left transition-all select-none ${
+                      className={`min-h-[58px] px-[12px] py-[10px] rounded-[10px] flex flex-col justify-center text-left transition-all select-none ${
                         isSelected
-                          ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                          ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                           : 'bg-white border border-[#D9DCC8] hover:border-[#4A5A1E]/50'
                       }`}
                     >
-                      <span className="font-display font-semibold text-[17px] leading-[22px] text-[#1B1C16]">
+                      <span className="font-sans font-bold text-[13.5px] leading-[17px] text-[#1B1C16]">
                         {opt.size}
                       </span>
-                      <span className="font-sans text-[12px] leading-[16px] text-[#5E6350]">
+                      <span className="font-sans text-[11px] leading-[14px] text-[#5E6350] mt-[1px]">
                         {opt.caption}
                       </span>
                     </button>
@@ -1480,14 +1397,14 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                 })}
               </div>
               {/* Manual Size Input */}
-              <div className="flex items-center justify-between gap-[10px] bg-white border border-[#D9DCC8] rounded-[8px] px-[12px] h-[44px] focus-within:border-[#4A5A1E] transition-colors">
+              <div className="flex items-center justify-between gap-[10px] bg-white border border-[#D9DCC8] rounded-[10px] px-[14px] h-[44px] focus-within:border-[#4A5A1E] transition-colors">
                 <label
                   htmlFor="manual-size-input"
                   className="font-sans text-[12px] font-medium text-[#5E6350] shrink-0"
                 >
                   Custom size
                 </label>
-                <div className="flex items-center gap-[6px] flex-1 justify-end">
+                <div className="flex items-center gap-[8px] flex-1 justify-end">
                   <input
                     id="manual-size-input"
                     type="text"
@@ -1496,9 +1413,9 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     onChange={(e) => handleManualDiameterChange(e.target.value)}
                     onBlur={handleManualDiameterBlur}
                     placeholder="e.g. 1.85"
-                    className="w-[88px] text-right font-sans text-[14px] font-semibold text-[#1B1C16] bg-transparent focus:outline-none"
+                    className="w-[84px] text-right font-sans text-[13px] font-bold text-[#1B1C16] bg-transparent focus:outline-none"
                   />
-                  <span className="font-sans text-[12px] font-semibold text-[#5E6350] bg-[#F4F3EA] px-[7px] py-[2px] rounded-[4px] border border-[#D9DCC8]">
+                  <span className="font-sans text-[11px] font-medium text-[#5E6350] bg-[#F4F3EA] px-[8px] py-[2px] rounded-[5px] border border-[#D9DCC8]">
                     in
                   </span>
                 </div>
@@ -1507,24 +1424,24 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
 
             {/* QUANTITY Section */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Quantity
               </span>
-              {/* Segmented control: white, 1px #D9DCC8, radius 8, padding 4px, 4px gap, 4 equal 40px segments */}
               <Segmented
                 options={quantityOptions}
                 value={selectedQuantity}
                 onChange={(val) => handleSelectQuantityPreset(Number(val))}
+                className="rounded-[10px] [&_button]:h-[36px] [&_button]:rounded-[7px] [&_button]:text-[13px]"
               />
               {/* Manual Quantity Input */}
-              <div className="flex items-center justify-between gap-[10px] bg-white border border-[#D9DCC8] rounded-[8px] px-[12px] h-[44px] focus-within:border-[#4A5A1E] transition-colors">
+              <div className="flex items-center justify-between gap-[10px] bg-white border border-[#D9DCC8] rounded-[10px] px-[14px] h-[44px] focus-within:border-[#4A5A1E] transition-colors">
                 <label
                   htmlFor="manual-quantity-input"
                   className="font-sans text-[12px] font-medium text-[#5E6350] shrink-0"
                 >
                   Custom quantity
                 </label>
-                <div className="flex items-center gap-[6px] flex-1 justify-end">
+                <div className="flex items-center gap-[8px] flex-1 justify-end">
                   <input
                     id="manual-quantity-input"
                     type="text"
@@ -1533,9 +1450,9 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     onChange={(e) => handleManualQuantityChange(e.target.value)}
                     onBlur={handleManualQuantityBlur}
                     placeholder="e.g. 150"
-                    className="w-[88px] text-right font-sans text-[14px] font-semibold text-[#1B1C16] bg-transparent focus:outline-none"
+                    className="w-[84px] text-right font-sans text-[13px] font-bold text-[#1B1C16] bg-transparent focus:outline-none"
                   />
-                  <span className="font-sans text-[12px] font-semibold text-[#5E6350] bg-[#F4F3EA] px-[7px] py-[2px] rounded-[4px] border border-[#D9DCC8]">
+                  <span className="font-sans text-[11px] font-medium text-[#5E6350] bg-[#F4F3EA] px-[8px] py-[2px] rounded-[5px] border border-[#D9DCC8]">
                     pcs
                   </span>
                 </div>
@@ -1544,7 +1461,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
 
             {/* FINISH Section */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Finish
               </span>
               {/* Wrapping chips */}
@@ -1556,6 +1473,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       key={f.value}
                       active={isSelected}
                       onClick={() => handleSelectFinish(f.value)}
+                      className="h-[36px] px-[12px] rounded-[8px] text-[12px]"
                     >
                       {f.label}
                     </Chip>
@@ -1572,17 +1490,14 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
         {step === 3 && (
           <div className="flex flex-col gap-[16px] animate-fadeIn">
             <div>
-              <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
+              <h1 className="font-display font-bold text-[20px] leading-[24px] uppercase tracking-[0.02em] text-[#1B1C16]">
                 Artwork & Details
               </h1>
-              <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
-                Configure your artwork source, relief depth, and specialty coin edges.
-              </p>
             </div>
 
             {/* ARTWORK STATUS */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Artwork Status
               </span>
               <div className="flex flex-col gap-[8px]">
@@ -1596,27 +1511,27 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                         setArtworkStatus(opt.id);
                         updateDraft({ artworkStatus: opt.id });
                       }}
-                      className={`p-[12px] rounded-[8px] text-left transition-all ${
+                      className={`px-[14px] py-[13px] rounded-[10px] text-left transition-all ${
                         isSelected
-                          ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                          ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                           : 'bg-white border border-[#D9DCC8] hover:border-[#4A5A1E]/50'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-display font-semibold text-[15px] uppercase text-[#1B1C16]">
+                      <div className="flex items-center justify-between gap-[10px]">
+                        <span className="font-display font-bold text-[12.5px] leading-[16px] tracking-[0.04em] uppercase text-[#1B1C16]">
                           {opt.title}
                         </span>
                         <div
-                          className={`w-[16px] h-[16px] rounded-full border flex items-center justify-center ${
+                          className={`w-[18px] h-[18px] rounded-full border flex items-center justify-center shrink-0 ${
                             isSelected
                               ? 'border-[#4A5A1E] bg-[#4A5A1E]'
-                              : 'border-[#C9CDB4] bg-white'
+                              : 'border-[#B8BCA8] bg-white'
                           }`}
                         >
                           {isSelected && <div className="w-[6px] h-[6px] rounded-full bg-white" />}
                         </div>
                       </div>
-                      <p className="font-sans text-[12px] leading-[16px] text-[#5E6350] mt-1">
+                      <p className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-[3px]">
                         {opt.desc}
                       </p>
                     </button>
@@ -1678,11 +1593,11 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
             </div>
 
             {/* EXACT COIN TEXT & DESIGN DESCRIPTION */}
-            <div className="flex flex-col gap-[10px] bg-white border border-[#D9DCC8] rounded-[8px] p-[12px]">
-              <div className="flex flex-col gap-[4px]">
+            <div className="flex flex-col gap-[12px] bg-white border border-[#D9DCC8] rounded-[12px] p-[14px]">
+              <div className="flex flex-col gap-[5px]">
                 <label
                   htmlFor="coin-exact-text"
-                  className="font-display font-semibold text-[13px] uppercase tracking-[0.06em] text-[#3A3D2E]"
+                  className="font-display font-bold text-[11px] uppercase tracking-[0.06em] text-[#1B1C16]"
                 >
                   Exact Coin Text / Lettering (Optional)
                 </label>
@@ -1695,27 +1610,27 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     updateDraft({ coinText: e.target.value });
                   }}
                   placeholder="Exact spelling only, or leave blank for no text"
-                  className="h-[38px] px-[10px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[6px] text-[13px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+                  className="h-[40px] px-[12px] bg-[#FAF9F5]/60 border border-[#D9DCC8] rounded-[8px] text-[12px] font-sans text-[#1B1C16] placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                 />
               </div>
 
-              <div className="flex flex-col gap-[4px]">
+              <div className="flex flex-col gap-[5px]">
                 <label
                   htmlFor="coin-design-notes"
-                  className="font-display font-semibold text-[13px] uppercase tracking-[0.06em] text-[#3A3D2E]"
+                  className="font-display font-bold text-[11px] uppercase tracking-[0.06em] text-[#1B1C16]"
                 >
                   Center Emblem / Design Details (Optional)
                 </label>
                 <textarea
                   id="coin-design-notes"
-                  rows={2}
+                  rows={3}
                   value={designNotes}
                   onChange={(e) => {
                     setDesignNotes(e.target.value);
                     updateDraft({ designNotes: e.target.value });
                   }}
                   placeholder="Describe only the symbols or emblem you want shown..."
-                  className="px-[10px] py-[7px] bg-[#FAF9F5] border border-[#D9DCC8] rounded-[6px] text-[13px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E] resize-none"
+                  className="min-h-[68px] px-[12px] py-[10px] bg-[#FAF9F5]/60 border border-[#D9DCC8] rounded-[8px] text-[12px] font-sans text-[#1B1C16] placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E] resize-none"
                 />
               </div>
             </div>
@@ -1723,19 +1638,20 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
             {/* ENAMEL COLORS */}
             <div className="flex flex-col gap-[8px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+                <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                   Enamel Colors
                 </span>
                 <span className="font-sans text-[11px] text-[#5E6350]">
                   {enamelColors.length === 0 ? 'Default: All Metal' : `${enamelColors.length} selected`}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-[8px]">
+              <div className={`grid gap-[8px] ${webMode ? 'grid-cols-3 sm:grid-cols-4' : 'grid-cols-3'}`}>
                 {enamelColorPresets.map((color) => (
                   <Chip
                     key={color}
                     active={enamelColors.includes(color)}
                     onClick={() => handleToggleColor(color)}
+                    className="w-full h-auto min-h-[38px] px-[8px] py-[6px] whitespace-normal text-center leading-[13.5px] text-[11.5px] font-medium justify-center rounded-[8px]"
                   >
                     {color}
                   </Chip>
@@ -1747,12 +1663,13 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       key={customColor}
                       active
                       onClick={() => handleToggleColor(customColor)}
+                      className="w-full h-auto min-h-[38px] px-[8px] py-[6px] whitespace-normal text-center leading-[13.5px] text-[11.5px] font-medium justify-center rounded-[8px]"
                     >
                       {customColor}
                     </Chip>
                   ))}
               </div>
-              <div className="flex items-center gap-[6px]">
+              <div className="flex items-center gap-[8px] mt-[2px]">
                 <input
                   type="text"
                   value={customColorInput}
@@ -1763,13 +1680,13 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       handleAddCustomColor();
                     }
                   }}
-                  placeholder="Add custom enamel color (e.g. Burnt Orange)"
-                  className="flex-1 min-w-0 h-[36px] px-[10px] bg-white border border-[#D9DCC8] rounded-[6px] text-[12px] font-sans text-[#1B1C16] focus:outline-none focus:border-[#4A5A1E]"
+                  placeholder="Custom color (e.g. Burnt Orange)"
+                  className="flex-1 min-w-0 h-[38px] px-[12px] bg-white border border-[#D9DCC8] rounded-[8px] text-[12px] font-sans text-[#1B1C16] placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomColor}
-                  className="h-[36px] px-[12px] bg-[#E7ECD2] border border-[#C9CDB4] text-[#3D4C11] font-display text-[11px] uppercase font-bold rounded-[6px] hover:bg-[#dce4bd] transition-colors shrink-0 cursor-pointer"
+                  className="h-[38px] px-[14px] bg-[#E2E8CE] border border-[#C5CCA9] text-[#1B1C16] font-display text-[11px] tracking-[0.06em] uppercase font-bold rounded-[8px] hover:bg-[#d8e0be] transition-colors shrink-0 cursor-pointer"
                 >
                   Add Color
                 </button>
@@ -1778,26 +1695,26 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
 
             {/* RELIEF / DIMENSION */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Relief & Sculpting
               </span>
-              <div className="grid grid-cols-2 gap-[8px]">
+              <div className="grid grid-cols-2 gap-[10px]">
                 <button
                   type="button"
                   onClick={() => {
                     setRelief('2d');
                     updateDraft({ relief: '2d' });
                   }}
-                  className={`p-[10px] rounded-[8px] text-left transition-all ${
+                  className={`p-[12px] rounded-[10px] text-left transition-all ${
                     relief === '2d'
-                      ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                      ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                       : 'bg-white border border-[#D9DCC8]'
                   }`}
                 >
-                  <div className="font-display font-semibold text-[15px] uppercase text-[#1B1C16]">
+                  <div className="font-display font-bold text-[12.5px] leading-[16px] tracking-[0.04em] uppercase text-[#1B1C16]">
                     2D Classic
                   </div>
-                  <div className="font-sans text-[11px] text-[#5E6350] mt-1">
+                  <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-[3px]">
                     Flat multi-level metal with sharp color fills
                   </div>
                 </button>
@@ -1808,19 +1725,19 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     setRelief('3d');
                     updateDraft({ relief: '3d' });
                   }}
-                  className={`p-[10px] rounded-[8px] text-left relative transition-all ${
+                  className={`p-[12px] rounded-[10px] text-left relative transition-all ${
                     relief === '3d'
-                      ? 'bg-[#E7ECD2] border-2 border-[#4A5A1E]'
+                      ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                       : 'bg-white border border-[#D9DCC8]'
                   }`}
                 >
                   <span className="absolute top-[6px] right-[6px] px-[5px] py-[1px] bg-[#FFF3BF] text-[#1B1C16] font-display font-bold text-[9px] uppercase rounded-[3px]">
                     POPULAR
                   </span>
-                  <div className="font-display font-semibold text-[15px] uppercase text-[#1B1C16]">
+                  <div className="font-display font-bold text-[12.5px] leading-[16px] tracking-[0.04em] uppercase text-[#1B1C16]">
                     3D Sculpted
                   </div>
-                  <div className="font-sans text-[11px] text-[#5E6350] mt-1">
+                  <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-[3px]">
                     Dynamic sculpted curves for faces, seals & badges
                   </div>
                 </button>
@@ -1829,7 +1746,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
 
             {/* EDGE PROFILE */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Edge Style
               </span>
               <div className="flex flex-wrap gap-[8px]">
@@ -1843,6 +1760,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                         setEdgeStyle(e.value);
                         updateDraft({ edgeStyle: e.value });
                       }}
+                      className="h-[36px] px-[12px] rounded-[8px] text-[12px]"
                     >
                       {e.label}
                     </Chip>
@@ -1853,7 +1771,7 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
 
             {/* OPTIONAL ADD-ONS */}
             <div className="flex flex-col gap-[8px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+              <span className="font-display font-semibold text-[11.5px] leading-[15px] uppercase tracking-[0.1em] text-[#4A4E3B]">
                 Optional Add-ons
               </span>
               <div className="flex flex-col gap-[6px]">
@@ -1864,9 +1782,9 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       key={a.id}
                       type="button"
                       onClick={() => toggleAddon(a.id)}
-                      className={`px-[12px] py-[8px] rounded-[6px] text-left flex items-center justify-between transition-all ${
+                      className={`px-[12px] py-[10px] rounded-[8px] text-left flex items-center justify-between transition-all ${
                         isSelected
-                          ? 'bg-[#E7ECD2] border border-[#4A5A1E]'
+                          ? 'bg-[#E2E8CE] border-[1.5px] border-[#4A5A1E]'
                           : 'bg-white border border-[#D9DCC8]'
                       }`}
                     >
@@ -1899,9 +1817,6 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
               <h1 className="font-display font-bold text-[21px] leading-[25px] uppercase tracking-[0.02em] text-[#1B1C16]">
                 Review Quote
               </h1>
-              <p className="font-sans text-[13px] leading-[18px] text-[#5E6350] mt-1">
-                Confirm your AI coin concept, specs, and delivery details to receive your formal estimate.
-              </p>
             </div>
 
             <div className={webMode ? 'grid grid-cols-1 lg:grid-cols-[400px_1fr] gap-[18px] items-start' : 'flex flex-col gap-[16px]'}>
@@ -1923,7 +1838,6 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                 errorMessage={aiError}
                 backErrorMessage={aiBackError}
                 isBackGenerating={isBackGenerating}
-                specsOutdated={specsOutdated}
                 specsModifiedAfterPreview={specsModifiedAfterPreview}
                 generationCount={aiGenCount}
                 onGenerate={triggerAiGeneration}
@@ -1932,88 +1846,88 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                 onChangeSide={handleChangeAiSide}
               />
 
-              <div className="flex flex-col gap-[16px]">
+              <div className="flex flex-col gap-[14px]">
                 {/* Summary Card */}
-            <div className="bg-white border border-[#D9DCC8] rounded-[10px] p-[14px] flex flex-col gap-[12px]">
-              <div className="flex items-center justify-between border-b border-[#D9DCC8] pb-[10px]">
+            <div className="bg-white border border-[#D9DCC8] rounded-[12px] p-[14px] flex flex-col gap-[12px]">
+              <div className="flex items-start justify-between border-b border-[#D9DCC8] pb-[10px]">
                 <div>
-                  <div className="font-display font-semibold text-[15px] text-[#1B1C16] uppercase">
-                    {selectedQuantity}x {currentProduct.name}
+                  <div className="font-display font-bold text-[14px] leading-[18px] text-[#1B1C16] uppercase">
+                    {selectedQuantity}X {currentProduct.name}
                   </div>
-                  <div className="font-sans text-[12px] text-[#5E6350]">
+                  <div className="font-sans text-[11px] leading-[15px] text-[#5E6350] mt-[2px]">
                     {currentShape.label} · {displayDiameter} in · {finishOptions.find((f) => f.value === selectedFinish)?.label}
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="font-display font-bold text-[16px] text-[#4A5A1E]">
+                <div className="text-right shrink-0">
+                  <div className="font-display font-bold text-[16px] leading-[19px] text-[#4A5A1E]">
                     ${estimatedTotal}
                   </div>
-                  <div className="font-sans text-[11px] text-[#5E6350]">
+                  <div className="font-sans text-[11px] leading-[15px] text-[#5E6350]">
                     ${unitPrice} / piece
                   </div>
                 </div>
               </div>
 
               {/* Spec Rows */}
-              <div className="grid grid-cols-2 gap-x-[12px] gap-y-[6px] text-[12px]">
+              <div className="grid grid-cols-2 gap-x-[12px] gap-y-[6px] text-[11.5px] leading-[16px]">
                 <div>
                   <span className="text-[#5E6350]">Product:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{currentProduct.name}</strong>
+                  <strong className="text-[#1B1C16] font-semibold">{currentProduct.name}</strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Shape:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{currentShape.label}</strong>
+                  <strong className="text-[#1B1C16] font-semibold">{currentShape.label}</strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Size:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{displayDiameter} in</strong>
+                  <strong className="text-[#1B1C16] font-semibold">{displayDiameter} in</strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Quantity:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">{selectedQuantity} pcs</strong>
+                  <strong className="text-[#1B1C16] font-semibold">{selectedQuantity} pcs</strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Plating:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">
+                  <strong className="text-[#1B1C16] font-semibold">
                     {finishOptions.find((f) => f.value === selectedFinish)?.label}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Relief:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">
+                  <strong className="text-[#1B1C16] font-semibold">
                     {relief === '3d' ? '3D Sculpted' : '2D Classic'}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Edge:</span>{' '}
-                  <strong className="text-[#1B1C16] font-medium">
+                  <strong className="text-[#1B1C16] font-semibold">
                     {edgeOptions.find((e) => e.value === edgeStyle)?.label}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#5E6350]">Mold fee:</span>{' '}
-                  <strong className="text-[#4A5A1E] font-medium">$0.00 (FREE)</strong>
+                  <strong className="text-[#1B1C16] font-semibold">$0.00 (FREE)</strong>
                 </div>
-                <div>
+                <div className="col-span-2">
                   <span className="text-[#5E6350]">Design proof:</span>{' '}
-                  <strong className="text-[#4A5A1E] font-medium">$0.00 (FREE)</strong>
+                  <strong className="text-[#1B1C16] font-semibold">$0.00 (FREE)</strong>
                 </div>
               </div>
 
-              <div className="border-t border-[#D9DCC8] pt-[8px] flex items-center justify-between text-[11px] text-[#5E6350]">
-                <span>Shipping: Free to all US / APO / FPO bases</span>
-                <span>Turnaround: 12–15 Days</span>
+              <div className="border-t border-[#D9DCC8] pt-[10px] flex items-center justify-between text-[11px] text-[#5E6350]">
+                <span>Shipping: Free to all US / APO / FPO</span>
+                <span>12–15 days</span>
               </div>
             </div>
 
             {/* Contact Information Form */}
-            <div className="bg-white border border-[#D9DCC8] rounded-[10px] p-[14px] flex flex-col gap-[10px]">
-              <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
+            <div className="bg-white border border-[#D9DCC8] rounded-[12px] p-[14px] flex flex-col gap-[12px]">
+              <span className="font-display font-bold text-[13px] uppercase tracking-[0.06em] text-[#1B1C16]">
                 Contact & Delivery Info
               </span>
 
-              <div className="flex flex-col gap-1">
-                <label className="font-sans text-[11px] font-semibold text-[#5E6350] uppercase tracking-wider">
+              <div className="flex flex-col gap-[5px]">
+                <label className="font-display text-[10.5px] font-semibold text-[#4A4E3B] uppercase tracking-[0.06em]">
                   Agency / Unit / Department Name
                 </label>
                 <input
@@ -2023,14 +1937,14 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                     setUnitName(e.target.value);
                     updateDraft({ agencyName: e.target.value });
                   }}
-                  className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
+                  className="h-[40px] px-[12px] bg-white border border-[#D9DCC8] rounded-[8px] text-[#1B1C16] text-[12px] font-sans placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                   placeholder="e.g. Hillsborough County Sheriff's Office"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-[8px]">
-                <div className="flex flex-col gap-1">
-                  <label className="font-sans text-[11px] font-semibold text-[#5E6350] uppercase tracking-wider">
+              <div className="grid grid-cols-2 gap-[10px]">
+                <div className="flex flex-col gap-[5px]">
+                  <label className="font-display text-[10.5px] font-semibold text-[#4A4E3B] uppercase tracking-[0.06em]">
                     Contact Name
                   </label>
                   <input
@@ -2040,13 +1954,13 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       setContactName(e.target.value);
                       updateDraft({ contactName: e.target.value });
                     }}
-                    className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
+                    className="h-[40px] px-[12px] bg-white border border-[#D9DCC8] rounded-[8px] text-[#1B1C16] text-[12px] font-sans placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="Sgt. J. Miller"
                   />
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label className="font-sans text-[11px] font-semibold text-[#5E6350] uppercase tracking-wider">
+                <div className="flex flex-col gap-[5px]">
+                  <label className="font-display text-[10.5px] font-semibold text-[#4A4E3B] uppercase tracking-[0.06em]">
                     Official Email
                   </label>
                   <input
@@ -2056,15 +1970,15 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       setEmail(e.target.value);
                       updateDraft({ contactEmail: e.target.value });
                     }}
-                    className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
+                    className="h-[40px] px-[12px] bg-white border border-[#D9DCC8] rounded-[8px] text-[#1B1C16] text-[12px] font-sans placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="officer@agency.gov"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-[8px]">
-                <div className="flex flex-col gap-1">
-                  <label className="font-sans text-[11px] font-semibold text-[#5E6350] uppercase tracking-wider">
+              <div className="grid grid-cols-2 gap-[10px]">
+                <div className="flex flex-col gap-[5px]">
+                  <label className="font-display text-[10.5px] font-semibold text-[#4A4E3B] uppercase tracking-[0.06em]">
                     Phone Number
                   </label>
                   <input
@@ -2074,50 +1988,45 @@ export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode 
                       setPhone(e.target.value);
                       updateDraft({ contactPhone: e.target.value });
                     }}
-                    className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
+                    className="h-[40px] px-[12px] bg-white border border-[#D9DCC8] rounded-[8px] text-[#1B1C16] text-[12px] font-sans placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E]"
                     placeholder="(813) 247-8200"
                   />
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label className="font-sans text-[11px] font-semibold text-[#5E6350] uppercase tracking-wider">
+                <div className="flex flex-col gap-[5px]">
+                  <label className="font-display text-[10.5px] font-semibold text-[#4A4E3B] uppercase tracking-[0.06em]">
                     Event / Deadline
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={deadline}
                     onChange={(e) => {
                       setDeadline(e.target.value);
                       updateDraft({ deadline: e.target.value });
                     }}
-                    className="h-[40px] px-3 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E]"
-                    placeholder="Oct 12"
-                  />
+                    className="h-[40px] px-[10px] bg-white border border-[#D9DCC8] rounded-[8px] text-[#1B1C16] text-[12px] font-sans focus:outline-none focus:border-[#4A5A1E] cursor-pointer"
+                  >
+                    <option value="Standard (14 Days)">Standard (14 Days)</option>
+                    <option value="Rush (7–10 Days)">Rush (7–10 Days)</option>
+                    <option value="2–3 Weeks">2–3 Weeks</option>
+                    <option value="Flexible">Flexible</option>
+                  </select>
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="font-sans text-[11px] font-semibold text-[#5E6350] uppercase tracking-wider">
+              <div className="flex flex-col gap-[5px]">
+                <label className="font-display text-[10.5px] font-semibold text-[#4A4E3B] uppercase tracking-[0.06em]">
                   Special Notes or Inscription
                 </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={notes}
                   onChange={(e) => {
                     setNotes(e.target.value);
                     updateDraft({ notes: e.target.value });
                   }}
-                  className="px-3 py-2 bg-white border border-[#D9DCC8] rounded-[6px] text-[#1B1C16] text-[13px] font-sans focus:outline-none focus:border-[#4A5A1E] resize-none"
+                  className="min-h-[72px] px-[12px] py-[10px] bg-white border border-[#D9DCC8] rounded-[8px] text-[#1B1C16] text-[12px] font-sans placeholder:text-[#7D826E] focus:outline-none focus:border-[#4A5A1E] resize-none"
                   placeholder="Need sharp 3D relief on the star and cross..."
                 />
-              </div>
-            </div>
-
-            {/* Zero-Risk Reassurance Card */}
-            <div className="bg-[#E7ECD2] border border-[#C9CDB4] rounded-[8px] p-[12px] flex items-start gap-[10px]">
-              <CheckCircle2 className="w-[18px] h-[18px] text-[#4A5A1E] shrink-0 mt-[1px]" />
-              <div className="font-sans text-[12px] leading-[16px] text-[#3A3D2E]">
-                <strong className="text-[#1B1C16]">No payment required now.</strong> Submitting this request sends your specifications directly to our design team. You'll receive a detailed proof and price guarantee to approve before any production begins.
               </div>
             </div>
               </div>
