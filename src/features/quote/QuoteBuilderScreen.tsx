@@ -238,7 +238,11 @@ function resolveCoinGenerationEndpoint(): string {
   return '/api/generate-coin';
 }
 
-export const QuoteBuilderScreen: React.FC = () => {
+interface QuoteBuilderScreenProps {
+  webMode?: boolean;
+}
+
+export const QuoteBuilderScreen: React.FC<QuoteBuilderScreenProps> = ({ webMode = false }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const quoteRootRef = useRef<HTMLDivElement | null>(null);
@@ -1123,6 +1127,8 @@ export const QuoteBuilderScreen: React.FC = () => {
     if (step > 1) {
       setStep((s) => s - 1);
       scrollQuoteToTop();
+    } else if (webMode && window.history.length <= 1) {
+      navigate('/');
     } else {
       navigate(-1);
     }
@@ -1142,7 +1148,11 @@ export const QuoteBuilderScreen: React.FC = () => {
   if (isSubmitted) {
     return (
       <div ref={quoteRootRef} className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
-        <div className="px-[12px] pt-[24px] pb-[20px] flex flex-col gap-[20px] w-full text-center items-center">
+        <div
+          className={`px-[12px] pt-[24px] pb-[20px] flex flex-col gap-[20px] w-full text-center items-center ${
+            webMode ? 'max-w-[560px] mx-auto' : ''
+          }`}
+        >
           <div className="w-[64px] h-[64px] rounded-full bg-[#E7ECD2] border-2 border-[#4A5A1E] flex items-center justify-center text-[#4A5A1E] mt-4">
             <Check className="w-[32px] h-[32px] stroke-[2.5]" />
           </div>
@@ -1245,7 +1255,11 @@ export const QuoteBuilderScreen: React.FC = () => {
   return (
     <div ref={quoteRootRef} className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
       {/* Content area: Padding 16px 12px 0, 16px gap */}
-      <div className="px-[12px] pt-[16px] pb-[20px] flex flex-col gap-[16px] w-full">
+      <div
+        className={`flex flex-col gap-[16px] w-full ${
+          webMode ? 'px-[12px] sm:px-[4px] pt-[16px] pb-[24px]' : 'px-[12px] pt-[16px] pb-[20px]'
+        }`}
+      >
         {/* Quote Scope Header (Quote ID + Switcher + New Quote) */}
         <div className="flex flex-wrap items-center justify-between gap-[6px] bg-white border border-[#D9DCC8] rounded-[8px] px-[10px] py-[6px]">
           <div className="flex items-center gap-[6px] min-w-0">
@@ -1316,8 +1330,8 @@ export const QuoteBuilderScreen: React.FC = () => {
               </p>
             </div>
 
-            {/* 2-column Product Grid */}
-            <div className="grid grid-cols-2 gap-[10px]">
+            {/* Product Grid */}
+            <div className={`grid gap-[10px] ${webMode ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-2'}`}>
               {productOptions.map((prod) => {
                 const isSelected = selectedProduct === prod.id;
                 const IconComponent = prod.icon;
@@ -1386,7 +1400,7 @@ export const QuoteBuilderScreen: React.FC = () => {
               <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
                 Shape
               </span>
-              <div className="grid grid-cols-3 gap-[8px]">
+              <div className={`grid gap-[8px] ${webMode ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-3'}`}>
                 {shapeOptions.map((opt) => {
                   const isSelected = selectedShape === opt.value;
                   return (
@@ -1441,8 +1455,7 @@ export const QuoteBuilderScreen: React.FC = () => {
               <span className="font-display font-semibold text-[14px] uppercase tracking-[0.08em] text-[#3A3D2E]">
                 {selectedShape === 'round' ? 'Diameter' : 'Size / Length'}
               </span>
-              {/* 2-column grid, 8px gap */}
-              <div className="grid grid-cols-2 gap-[8px]">
+              <div className={`grid gap-[8px] ${webMode ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
                 {activeSizeOptions.map((opt) => {
                   const isSelected = selectedDiameter === opt.value;
                   return (
@@ -1891,34 +1904,36 @@ export const QuoteBuilderScreen: React.FC = () => {
               </p>
             </div>
 
-            {/* AI Coin Preview Card (Option B) */}
-            <AiCoinPreviewCard
-              specs={aiSpecs}
-              confirmedSpecs={confirmedSpecsSnapshot}
-              validationIssues={validationIssues}
-              status={aiStatus}
-              imageUrl={aiImageUrl}
-              frontImageUrl={aiFrontImageUrl}
-              backImageUrl={aiBackImageUrl}
-              assetId={aiAssetId}
-              frontAssetId={aiFrontAssetId}
-              backAssetId={aiBackAssetId}
-              promptUsed={aiPromptUsed}
-              frontPromptUsed={aiFrontPromptUsed}
-              backPromptUsed={aiBackPromptUsed}
-              errorMessage={aiError}
-              backErrorMessage={aiBackError}
-              isBackGenerating={isBackGenerating}
-              specsOutdated={specsOutdated}
-              specsModifiedAfterPreview={specsModifiedAfterPreview}
-              generationCount={aiGenCount}
-              onGenerate={triggerAiGeneration}
-              onRetryBack={handleRetryBack}
-              onSkip={handleSkipAi}
-              onChangeSide={handleChangeAiSide}
-            />
+            <div className={webMode ? 'grid grid-cols-1 lg:grid-cols-[400px_1fr] gap-[18px] items-start' : 'flex flex-col gap-[16px]'}>
+              {/* AI Coin Preview Card (Option B) */}
+              <AiCoinPreviewCard
+                specs={aiSpecs}
+                confirmedSpecs={confirmedSpecsSnapshot}
+                validationIssues={validationIssues}
+                status={aiStatus}
+                imageUrl={aiImageUrl}
+                frontImageUrl={aiFrontImageUrl}
+                backImageUrl={aiBackImageUrl}
+                assetId={aiAssetId}
+                frontAssetId={aiFrontAssetId}
+                backAssetId={aiBackAssetId}
+                promptUsed={aiPromptUsed}
+                frontPromptUsed={aiFrontPromptUsed}
+                backPromptUsed={aiBackPromptUsed}
+                errorMessage={aiError}
+                backErrorMessage={aiBackError}
+                isBackGenerating={isBackGenerating}
+                specsOutdated={specsOutdated}
+                specsModifiedAfterPreview={specsModifiedAfterPreview}
+                generationCount={aiGenCount}
+                onGenerate={triggerAiGeneration}
+                onRetryBack={handleRetryBack}
+                onSkip={handleSkipAi}
+                onChangeSide={handleChangeAiSide}
+              />
 
-            {/* Summary Card */}
+              <div className="flex flex-col gap-[16px]">
+                {/* Summary Card */}
             <div className="bg-white border border-[#D9DCC8] rounded-[10px] p-[14px] flex flex-col gap-[12px]">
               <div className="flex items-center justify-between border-b border-[#D9DCC8] pb-[10px]">
                 <div>
@@ -2105,13 +2120,17 @@ export const QuoteBuilderScreen: React.FC = () => {
                 <strong className="text-[#1B1C16]">No payment required now.</strong> Submitting this request sends your specifications directly to our design team. You'll receive a detailed proof and price guarantee to approve before any production begins.
               </div>
             </div>
+              </div>
+            </div>
           </div>
         )}
       </div>
 
       {/* Sticky bottom action bar: 72px high, white, 1px top border #D9DCC8, padding 0 12px, space-between */}
       <div
-        className="min-h-[72px] pt-[10px] bg-white border-t border-[#D9DCC8] px-[12px] flex items-center justify-between gap-[10px] sticky bottom-0 z-30 w-full mt-auto shrink-0"
+        className={`min-h-[72px] pt-[10px] bg-white border-t border-[#D9DCC8] flex items-center justify-between gap-[10px] sticky bottom-0 z-30 w-full mt-auto shrink-0 ${
+          webMode ? 'px-[16px] sm:px-[24px] sm:border sm:border-b-0 sm:rounded-t-[10px]' : 'px-[12px]'
+        }`}
         style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}
       >
         <button

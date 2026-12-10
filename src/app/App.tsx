@@ -18,6 +18,7 @@ export const AppRoutes: React.FC = () => (
     <Route path="/shop" element={<ShopScreen />} />
     <Route path="/product/:id" element={<ProductDetailScreen />} />
     <Route path="/quote" element={<QuoteBuilderScreen />} />
+    <Route path="/coin/quote" element={<QuoteBuilderScreen webMode />} />
     <Route path="/design" element={<DesignApprovalScreen />} />
     <Route path="/orders" element={<OrdersScreen />} />
     <Route path="/account" element={<AccountScreen />} />
