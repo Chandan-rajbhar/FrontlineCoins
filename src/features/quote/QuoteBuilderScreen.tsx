@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Shield,
@@ -241,6 +241,15 @@ function resolveCoinGenerationEndpoint(): string {
 export const QuoteBuilderScreen: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const quoteRootRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollQuoteToTop = useCallback(() => {
+    const mainEl = quoteRootRef.current?.closest('main');
+    if (mainEl) {
+      mainEl.scrollTop = 0;
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   // Quote store (quote-scoped persistent state across quotes & previews)
   const {
@@ -1041,7 +1050,7 @@ export const QuoteBuilderScreen: React.FC = () => {
   const handleStartFreshQuote = () => {
     startNewQuote();
     setStep(1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollQuoteToTop();
   };
 
   const handleSwitchQuote = (quoteId: string) => {
@@ -1092,24 +1101,28 @@ export const QuoteBuilderScreen: React.FC = () => {
   const unitPrice = (baseRate + sizeAdd + shapeAdd + finishAdd).toFixed(2);
   const estimatedTotal = (parseFloat(unitPrice) * effectiveQuantity).toFixed(2);
 
+  // Ensure Quote opens at top and every step change starts from top cleanly
+  useLayoutEffect(() => {
+    scrollQuoteToTop();
+  }, [step, isSubmitted, activeQuoteId, scrollQuoteToTop]);
+
   // Navigation handlers
   const handleNext = () => {
     if (step === 4 && isSubmitBlocked) return;
     if (step < 4) {
       setStep((s) => s + 1);
-      // Scroll to top when moving to next step
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollQuoteToTop();
     } else {
       markQuoteSubmitted();
       setIsSubmitted(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollQuoteToTop();
     }
   };
 
   const handleBack = () => {
     if (step > 1) {
       setStep((s) => s - 1);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollQuoteToTop();
     } else {
       navigate(-1);
     }
@@ -1128,7 +1141,7 @@ export const QuoteBuilderScreen: React.FC = () => {
   // -------------------------------------------------------------------------
   if (isSubmitted) {
     return (
-      <div className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
+      <div ref={quoteRootRef} className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
         <div className="px-[12px] pt-[24px] pb-[20px] flex flex-col gap-[20px] w-full text-center items-center">
           <div className="w-[64px] h-[64px] rounded-full bg-[#E7ECD2] border-2 border-[#4A5A1E] flex items-center justify-center text-[#4A5A1E] mt-4">
             <Check className="w-[32px] h-[32px] stroke-[2.5]" />
@@ -1230,7 +1243,7 @@ export const QuoteBuilderScreen: React.FC = () => {
   // MAIN QUOTE BUILDER MULTI-STEP RENDER
   // -------------------------------------------------------------------------
   return (
-    <div className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
+    <div ref={quoteRootRef} className="flex flex-col flex-1 min-h-full justify-between bg-[#F4F3EA]">
       {/* Content area: Padding 16px 12px 0, 16px gap */}
       <div className="px-[12px] pt-[16px] pb-[20px] flex flex-col gap-[16px] w-full">
         {/* Quote Scope Header (Quote ID + Switcher + New Quote) */}
@@ -2097,7 +2110,10 @@ export const QuoteBuilderScreen: React.FC = () => {
       </div>
 
       {/* Sticky bottom action bar: 72px high, white, 1px top border #D9DCC8, padding 0 12px, space-between */}
-      <div className="min-h-[72px] py-[10px] bg-white border-t border-[#D9DCC8] px-[12px] flex items-center justify-between gap-[10px] sticky bottom-0 z-30 w-full mt-auto">
+      <div
+        className="min-h-[72px] pt-[10px] bg-white border-t border-[#D9DCC8] px-[12px] flex items-center justify-between gap-[10px] sticky bottom-0 z-30 w-full mt-auto shrink-0"
+        style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}
+      >
         <button
           type="button"
           onClick={handleBack}
